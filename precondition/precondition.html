@@ -1,0 +1,105 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Software Integration – Precondition</title>
+<style>
+@page{size:A4;margin:15mm 18mm}
+body{font-family:Helvetica,Arial,sans-serif;font-size:10pt;line-height:1.3;color:#111;margin:0}
+h1{font-size:16pt;margin:0 0 2pt}
+.s{color:#555;margin:0 0 8pt}
+h2{font-size:11.5pt;margin:9pt 0 4pt;padding-bottom:2pt;border-bottom:1.5px solid #333}
+ul{margin:0;padding-left:14pt}
+li{margin:1pt 0}
+.names{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;column-gap:20pt}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6pt 16pt}
+.box{border:1px solid #bbb;border-radius:4pt;padding:5pt 8pt;break-inside:avoid}
+.box b.t{display:block;font-size:10.5pt;margin-bottom:2pt}
+.box .sc{color:#555;font-size:9pt;display:block;margin-bottom:2pt}
+.wide{grid-column:1 / -1}
+code{font-size:9pt}
+</style></head><body>
+
+<h1>Software Integration – Exam Project</h1>
+<p class="s">Precondition document · Group H</p>
+
+<h2>Students</h2>
+<ul class="names">
+<li>Aleksandr Uktamovich Sorokin</li>
+<li>Lucas Levy l'Espagnol Chantelou</li>
+<li>Jafar Alsufaki</li>
+<li>Sebastian Holger Drumm</li>
+<li>Viggo Møhring Beck</li>
+</ul>
+
+<h2>Integration tasks implemented</h2>
+<div class="grid">
+
+<div class="box"><b class="t">1. REST API</b><span class="sc">Customers, couriers, deliveries</span>
+<ul>
+<li>3 list GETs with search + pagination</li>
+<li>3 GET by ID, POST, PUT, DELETE</li>
+<li>Login + logout</li>
+<li>HATEOAS contextual links</li>
+<li>Versioned: <code>/api/v1</code></li>
+<li>OAuth2 with JWT</li>
+<li>Token revocation in Redis</li>
+<li>Postman tests (positive + negative)</li>
+</ul></div>
+
+<div class="box"><b class="t">2. SOAP API</b><span class="sc">Pickup points and locker reservations</span>
+<ul>
+<li>2 read operations</li>
+<li>2 change operations</li>
+<li>Generated WSDL</li>
+<li>3 faults: not found, invalid input, full</li>
+<li>Postman tests (positive + negative)</li>
+</ul></div>
+
+<div class="box"><b class="t">3. GraphQL API</b><span class="sc">Customers and parcels</span>
+<ul>
+<li>SDL schema</li>
+<li>2 queries</li>
+<li><code>login</code> + <code>logout</code> mutations</li>
+<li>Bearer token, hardened by SHA-256 hashing</li>
+<li>2 mutations for logged-in users only</li>
+<li>Postman tests (positive + negative)</li>
+</ul></div>
+
+<div class="box"><b class="t">4. Sharding + ETL</b><span class="sc">Inside the GraphQL API</span>
+<ul>
+<li>3 shards, same structure</li>
+<li>2 related entities: customers + parcels</li>
+<li>Hash routing: <code>CRC32(email) % 3</code></li>
+<li>ETL: extract from all 3 shards</li>
+<li>Transform + resolve ID conflicts</li>
+<li>Load into a separate warehouse database</li>
+<li>Re-run = no duplicates</li>
+</ul></div>
+
+<div class="box"><b class="t">5. gRPC API</b><span class="sc">Live delivery tracking</span>
+<ul>
+<li>Protobuf contract</li>
+<li>1 unary RPC</li>
+<li>1 bidirectional streaming RPC</li>
+<li>Tests: JUnit + Postman screenshots</li>
+</ul></div>
+
+<div class="box"><b class="t">6. WebSockets API</b><span class="sc">Same tracking scenario as gRPC</span>
+<ul>
+<li>Same unary operation as gRPC</li>
+<li>Same bidirectional stream as gRPC</li>
+<li>Tests: JUnit + Postman screenshots</li>
+</ul></div>
+
+<div class="box"><b class="t">7. Server-Sent Events API</b><span class="sc">Same tracking scenario as gRPC</span>
+<ul>
+<li>Live tracking stream for the receiver</li>
+<li>Postman tests (positive + negative)</li>
+</ul></div>
+
+<div class="box"><b class="t">8. Security (all APIs)</b><span class="sc">Applies to every API</span>
+<ul>
+<li>SQL injection: prepared statements</li>
+<li>XSS: input validation + escaping</li>
+<li>CSRF: no cookies or sessions</li>
+</ul></div>
+
+</div>
+</body></html>
