@@ -1,0 +1,68 @@
+x-java-build: &java-build
+  dockerfile_inline: |
+    FROM maven:3-eclipse-temurin-21 AS build
+    WORKDIR /app
+    COPY pom.xml .
+    COPY src ./src
+    RUN mvn -B package
+
+    FROM eclipse-temurin:21-jre
+    WORKDIR /app
+    COPY --from=build /app/target/*.jar app.jar
+    ENTRYPOINT ["java", "-jar", "app.jar"]
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  rest:
+    build:
+      <<: *java-build
+      context: ./rest
+    environment:
+      SPRING_DATA_REDIS_HOST: redis
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:8081"
+
+  soap:
+    build: ./soap
+    ports:
+      - "127.0.0.1:8082:8082"
+
+  graphql:
+    build:
+      <<: *java-build
+      context: ./graphql
+    ports:
+      - "127.0.0.1:8083:8083"
+
+  grpc:
+    build:
+      <<: *java-build
+      context: ./grpc
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  websockets:
+    build:
+      <<: *java-build
+      context: ./websockets
+    ports:
+      - "127.0.0.1:8085:8085"
+
+  server-sent-events:
+    build:
+      <<: *java-build
+      context: ./server-sent-events
+    ports:
+      - "127.0.0.1:8086:8086"

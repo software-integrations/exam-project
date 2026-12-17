@@ -18,7 +18,7 @@ You need Java 21+, Maven and Docker.
 
 ```bash
 cd rest
-docker compose up -d      # starts Redis on port 6379 (needed for token revocation)
+docker compose up -d redis # starts Redis on port 6379 (needed for token revocation)
 mvn spring-boot:run       # starts the API on http://localhost:8081
 ```
 
@@ -44,7 +44,7 @@ curl http://localhost:8081/api/v1/customers?page=1\&size=5 \
 | File | What it does |
 |---|---|
 | `pom.xml` | The libraries: web, JDBC, validation, OAuth2 resource server, Redis, H2 |
-| `docker-compose.yml` | Starts Redis |
+| [`../compose.yaml`](../compose.yaml) | Starts Redis and the APIs |
 | `src/main/resources/application.properties` | Port, database URL, Redis address, JWT secret and lifetime |
 | `src/main/resources/schema.sql` | Creates the tables `customers`, `couriers`, `deliveries`, `users` |
 | `src/main/resources/data.sql` | Example data and the user `dispatcher` |
@@ -182,7 +182,7 @@ The controllers throw `ResponseStatusException` with a status code. Because of
 | REST naming convention | The `PATH` constants in the controllers: plural nouns, lowercase, no verbs for resources |
 | Versioning | `/api/v1/...` in every `PATH` constant and in `AuthController` |
 | OAuth2 with JWT | `SecurityConfig` (`oauth2ResourceServer`, `jwtDecoder`, `jwtEncoder`) and `AuthController.login` |
-| Revocation in a key-value store independent of the API database | `TokenDenylist.java` (Redis), checked in `SecurityConfig.jwtDecoder`. Redis runs from `docker-compose.yml`; the API data is in H2 |
+| Revocation in a key-value store independent of the API database | `TokenDenylist.java` (Redis), checked in `SecurityConfig.jwtDecoder`. Redis runs from the root `compose.yaml`; the API data is in H2 |
 | Test suite with positive and negative cases | `postman/rest.postman_collection.json` |
 | All APIs use database-stored data | H2 database: `schema.sql`, `data.sql`, the repositories |
 | Prevent SQL injection, XSS, CSRF | Section 6 |
@@ -234,7 +234,7 @@ File: `postman/rest.postman_collection.json`
 
 **The collection needs both Redis and the API running.** Without Redis, every request with a token fails.
 
-1. `docker compose up -d` and `mvn spring-boot:run`. Use a fresh start: some tests expect the original data (for example 12 customers).
+1. From this folder, run `docker compose up -d redis` and then `mvn spring-boot:run`. Use a fresh start: some tests expect the original data (for example 12 customers).
 2. Postman → **Import** → choose the file.
 3. Open the collection → **Run** → run all folders **in order**.
 

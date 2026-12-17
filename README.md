@@ -21,10 +21,23 @@ The last three share one business scenario, so read them together.
 
 ## How to run
 
-You need Java 21+ and Maven. Only the REST API needs Docker (for Redis).
+From the project root, build and start all six APIs and Redis with Docker Compose.
 
 ```bash
-cd rest && docker compose up -d && mvn spring-boot:run     # REST   (8081) + Redis (6379)
+docker compose up --build -d
+docker compose ps
+```
+
+The endpoints are listed above. Use `docker compose down` to stop the stack.
+To start just the SOAP API, run `docker compose up --build -d soap`.
+
+### Run with Maven
+
+For local development outside the containers, use Java 21+ and Maven.
+For the REST API, start Redis from the repository root with `docker compose up -d redis`.
+
+```bash
+cd rest && mvn spring-boot:run                             # REST   (8081) + Redis (6379)
 cd soap && mvn spring-boot:run                             # SOAP   (8082)
 cd graphql && mvn spring-boot:run                          # GraphQL + ETL (8083)
 cd grpc && mvn spring-boot:run                             # gRPC   (9090)

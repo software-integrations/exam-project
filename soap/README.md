@@ -1,5 +1,7 @@
 # SOAP API – Pickup points
 
+**[Open the generated WSDL](http://localhost:8082/services/pickup-points?wsdl)** (with the SOAP API running).
+
 A learning guide for the SOAP API. Read it top to bottom once, then use section 8 to practise for the exam.
 
 ## 1. Scenario
@@ -23,7 +25,27 @@ Operations:
 
 ## 2. How to run
 
-You need Java 21+ and Maven. No Docker and no login are needed.
+### With Docker
+
+From the repository root:
+
+```bash
+docker compose up --build -d soap
+```
+
+Docker builds the app with Java 21 and Maven. H2 runs inside the SOAP container.
+Once the app has started, open the [WSDL](http://localhost:8082/services/pickup-points?wsdl)
+or run the Postman collection against the same base URL as before.
+
+To stop the container:
+
+```bash
+docker compose stop soap
+```
+
+### With local Java and Maven
+
+You need Java 21+ and Maven.
 
 ```bash
 cd soap
