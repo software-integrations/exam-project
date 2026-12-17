@@ -171,6 +171,7 @@ Import the collection and run folders 1 and 2 (restart the API first to reset th
 | Report location – in transit | 201, `IN_TRANSIT` |
 | Report location – near destination | 201, `ARRIVING` |
 | Invalid latitude | 400 |
+| `NaN` as latitude | 400 |
 | Missing `lng` | 400 |
 | Unknown delivery | 404 |
 | Delivered delivery | 409 |

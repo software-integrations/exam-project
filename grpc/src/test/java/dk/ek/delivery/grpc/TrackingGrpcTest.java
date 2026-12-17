@@ -101,6 +101,15 @@ class TrackingGrpcTest {
         assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(result.error).getCode());
     }
 
+    // Negative: NaN is a valid double in Protobuf, but not a valid coordinate.
+    @Test
+    void streamNotANumberGivesInvalidArgument() throws InterruptedException {
+        StreamResult result = stream(location(1, Double.NaN, Double.NaN));
+
+        assertTrue(result.updates.isEmpty());
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(result.error).getCode());
+    }
+
     // Negative: an unknown delivery ends the stream with NOT_FOUND.
     @Test
     void streamUnknownDeliveryGivesNotFound() throws InterruptedException {

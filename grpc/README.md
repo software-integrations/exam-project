@@ -156,6 +156,7 @@ This API uses no cookies and no sessions. Also, a browser page or HTML form cann
 | `unaryUnknownDeliveryGivesNotFound` | negative | status `NOT_FOUND`, "Delivery 999 not found" |
 | `streamAnswersEveryLocation` | positive | 2 messages sent → 2 answers: `IN_TRANSIT`, then `ARRIVING` |
 | `streamInvalidCoordinatesGivesInvalidArgument` | negative | stream ends with `INVALID_ARGUMENT` |
+| `streamNotANumberGivesInvalidArgument` | negative | stream ends with `INVALID_ARGUMENT` |
 | `streamUnknownDeliveryGivesNotFound` | negative | stream ends with `NOT_FOUND` |
 | `streamDeliveredDeliveryGivesInvalidArgument` | negative | stream ends with `INVALID_ARGUMENT` |
 
