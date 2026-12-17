@@ -720,6 +720,46 @@
           ]
         },
         {
+          "name": "Create delivery with Danish letters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/deliveries",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": 3,\n  \"courierId\": 2,\n  \"address\": \"Nørrebrogade 10, København\",\n  \"status\": \"PENDING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Danish letters are not changed\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.address).to.eql('Nørrebrogade 10, København');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Update delivery (PUT)",
           "request": {
             "method": "PUT",

@@ -247,7 +247,7 @@ The base URL is the variable `baseUrl` (`http://localhost:8081`).
 | 1. Auth | Login (200). Negative: wrong password (401), missing password (400), no token (401 + `WWW-Authenticate` header) |
 | 2. Customers | Pagination and its links, search, get by id. Negative: SQL injection attempt, `page=0` (400), unknown id (404) |
 | 3. Couriers | List, search together with pagination, get by id. Negative: unknown id (404) |
-| 4. Deliveries | Middle page with `prev` and `next`, search, contextual links, POST (201 + `Location`), PUT, DELETE (204). Negative: invalid body (400), unknown customer (400), XSS attempt is escaped, unknown id (404), changing a delivered delivery (409) |
+| 4. Deliveries | Middle page with `prev` and `next`, search, contextual links, POST (201 + `Location`), PUT, DELETE (204). Negative: invalid body (400), unknown customer (400), XSS attempt is escaped (and Danish letters are kept), unknown id (404), changing a delivered delivery (409) |
 | 5. Logout and revocation | Logout (204). Negative: the same token is now rejected (401) |
 
 To run the suite again, restart the API first (the data resets).

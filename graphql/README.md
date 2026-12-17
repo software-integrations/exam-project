@@ -156,7 +156,7 @@ on a **freshly started** API (the tests expect the start data).
 |---|---|
 | 1. Queries | all customers, one customer with parcels, only-requested-fields, unknown customer, SQL injection, unknown field |
 | 2. Authentication | mutation without token, wrong password, login (saves the token in a variable) |
-| 3. Mutations | register customer, duplicate, invalid email, XSS, create parcel, unknown customer, bad weight, read back from shard |
+| 3. Mutations | register customer, duplicate, invalid email, XSS, Danish letters, create parcel, unknown customer, bad weight, read back from shard |
 | 4. ETL | run ETL, run again → same counts |
 | 5. Logout | logout, token no longer works |
 
