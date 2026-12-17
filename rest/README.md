@@ -331,8 +331,8 @@ Be precise here:
 - **Keycloak is the authorization server.** It knows the users, checks the password and issues the tokens. Its setup is in `keycloak/delivery-realm.json`.
 - **Our API is the resource server.** `oauth2ResourceServer(oauth2 -> oauth2.jwt(...))` in `SecurityConfig` makes Spring Security read the bearer token (RFC 6750) and validate it as a JWT. The API never issues a token itself.
 - **Our API is also the client** when somebody logs in. `KeycloakClient` sends the username and password to Keycloak with the *resource owner password credentials* grant, and identifies itself with a client id and a client secret.
-- **Weakness of this grant:** our API sees the user's password. RFC 9700 (the security best practice for OAuth2) says that this grant must not be used any more. We use it because the assignment asks for a login endpoint and there is no frontend.
-- **What we would do with a frontend:** the *authorization code* grant with PKCE. The user logs in on Keycloak's own page, and the password never passes through our API.
+- **Weakness of this grant:** our API sees the user's password. RFC 9700 (the security best practice for OAuth2) says that this grant must not be used any more. It is still part of OAuth 2.0 (RFC 6749). We chose it because we have no frontend: the client is Postman, and the test collection must be able to log in without a browser.
+- **What we would do with a frontend:** the *authorization code* grant with PKCE. The user logs in on Keycloak's own page, and the password never passes through our API. We use that flow in our project Shift Happens, which has a frontend.
 
 ### Why not `oauth2Login()` in Spring Security?
 
