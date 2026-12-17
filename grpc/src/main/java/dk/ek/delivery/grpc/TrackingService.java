@@ -35,7 +35,8 @@ public class TrackingService {
     // Stores a new courier position and returns the new status of the delivery.
     public TrackingUpdate recordLocation(long id, double lat, double lng) {
         // 1. Validate the input.
-        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        // isNaN: every comparison with NaN ("not a number") is false, so the range check alone lets it through.
+        if (Double.isNaN(lat) || Double.isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
             throw new IllegalArgumentException("lat must be between -90 and 90 and lng between -180 and 180");
         }
         Delivery delivery = getStatus(id);

@@ -1,0 +1,40 @@
+{
+  "realm": "delivery",
+  "enabled": true,
+  "accessTokenLifespan": 900,
+  "clients": [
+    {
+      "clientId": "delivery-api",
+      "description": "The REST API. It may exchange a username and password for a token (password grant).",
+      "publicClient": false,
+      "secret": "local-development-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "Delivery API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "delivery-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "dispatcher",
+      "enabled": true,
+      "firstName": "Dorte",
+      "lastName": "Dispatcher",
+      "email": "dispatcher@example.com",
+      "emailVerified": true,
+      "credentials": [
+        { "type": "password", "value": "password123", "temporary": false }
+      ]
+    }
+  ]
+}

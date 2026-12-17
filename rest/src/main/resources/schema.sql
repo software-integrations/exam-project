@@ -2,7 +2,6 @@
 DROP TABLE IF EXISTS deliveries;
 DROP TABLE IF EXISTS couriers;
 DROP TABLE IF EXISTS customers;
-DROP TABLE IF EXISTS users;
 
 -- People who receive parcels
 CREATE TABLE customers (
@@ -28,10 +27,4 @@ CREATE TABLE deliveries (
     address     VARCHAR(200) NOT NULL,
     status      VARCHAR(20)  NOT NULL,
     created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- API users (staff). Passwords are stored as BCrypt hashes, never as plain text.
-CREATE TABLE users (
-    username      VARCHAR(50)  PRIMARY KEY,
-    password_hash VARCHAR(100) NOT NULL
 );

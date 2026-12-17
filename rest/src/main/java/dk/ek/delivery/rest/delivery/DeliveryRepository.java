@@ -19,6 +19,7 @@ public class DeliveryRepository {
     }
 
     // Search: matches address or status. Pagination with LIMIT and OFFSET.
+    // 1L makes the result a long, so a very high page number cannot overflow to a negative OFFSET.
     public List<Delivery> search(String search, int page, int size) {
         String like = "%" + search.toLowerCase() + "%";
         return db.sql("""
@@ -26,7 +27,7 @@ public class DeliveryRepository {
                         WHERE LOWER(address) LIKE ? OR LOWER(status) LIKE ?
                         ORDER BY id LIMIT ? OFFSET ?
                         """)
-                .params(like, like, size, (page - 1) * size)
+                .params(like, like, size, (page - 1L) * size)
                 .query(Delivery.class)
                 .list();
     }

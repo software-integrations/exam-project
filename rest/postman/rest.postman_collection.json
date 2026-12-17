@@ -159,6 +159,38 @@
               }
             }
           ]
+        },
+        {
+          "name": "Request with a token that Keycloak did not sign (negative)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/customers",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwODAvcmVhbG1zL2RlbGl2ZXJ5Iiwic3ViIjoiZGlzcGF0Y2hlciIsImp0aSI6ImZha2UiLCJleHAiOjQxMDI0NDQ4MDB9.iZ22k2BFAg7Np9kTsmuecKVyG8jH4JWoKfF66bCgrgI",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -267,6 +299,32 @@
                 "exec": [
                   "pm.test(\"Status is 400\", function () {",
                   "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List customers with a very high page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/customers?page=21474838&size=100",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"The page is empty\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.items).to.have.lengthOf(0);",
                   "});"
                 ]
               }
@@ -720,6 +778,46 @@
           ]
         },
         {
+          "name": "Create delivery with Danish letters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/deliveries",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": 3,\n  \"courierId\": 2,\n  \"address\": \"Nørrebrogade 10, København\",\n  \"status\": \"PENDING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Danish letters are not changed\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.address).to.eql('Nørrebrogade 10, København');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Update delivery (PUT)",
           "request": {
             "method": "PUT",
@@ -754,6 +852,46 @@
                   "    const json = pm.response.json();",
                   "    pm.expect(json.status).to.eql('IN_TRANSIT');",
                   "    pm.expect(json.courierId).to.eql(5);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update delivery with an address that is already escaped (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/deliveries/{{deliveryId}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": 3,\n  \"courierId\": 5,\n  \"address\": \"O&#39;Brien Street 1\",\n  \"status\": \"IN_TRANSIT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"The address is not escaped twice\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.address).to.eql('O&#39;Brien Street 1');",
                   "});"
                 ]
               }

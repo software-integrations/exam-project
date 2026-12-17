@@ -84,9 +84,10 @@ public class CustomerService {
             throw new ApiException(ErrorType.BAD_REQUEST, "A customer with this email already exists");
         }
         // HtmlUtils.htmlEscape: XSS protection, "<" becomes "&lt;" before the text is stored.
+        // "UTF-8" keeps Danish letters. Without it, "ø" would be stored as "&oslash;".
         router.shardFor(email)
                 .sql("INSERT INTO customers (email, name, city) VALUES (?, ?, ?)")
-                .params(email.toLowerCase(), HtmlUtils.htmlEscape(name), HtmlUtils.htmlEscape(city))
+                .params(email.toLowerCase(), HtmlUtils.htmlEscape(name, "UTF-8"), HtmlUtils.htmlEscape(city, "UTF-8"))
                 .update();
         return findCustomer(email).orElseThrow();
     }
@@ -102,7 +103,7 @@ public class CustomerService {
         JdbcClient shard = databases.shards.get(customer.shard());
         KeyHolder key = new GeneratedKeyHolder();
         shard.sql("INSERT INTO parcels (customer_id, description, weight_kg, status) VALUES (?, ?, ?, 'REGISTERED')")
-                .params(customer.id(), HtmlUtils.htmlEscape(description), weightKg)
+                .params(customer.id(), HtmlUtils.htmlEscape(description, "UTF-8"), weightKg)
                 .update(key, "id");
 
         return shard.sql("SELECT * FROM parcels WHERE id = ?")
