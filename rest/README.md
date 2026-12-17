@@ -205,6 +205,7 @@ No SQL is built by adding user input to a string. The `ORDER BY` is fixed text.
 - **Escaping on input.** `Sanitizer.clean` HTML-escapes free text before it is stored. It is used in
   `DeliveryController.create` and `update` for `address`. `<script>` is stored as `&lt;script&gt;`.
   A browser shows it as text and does not run it.
+  `clean` unescapes the text first, so an address that a client reads and sends back with `PUT` is not escaped twice.
 - **Validation.** `DeliveryRequest` only accepts four values for `status` (`@Pattern`) and numbers for the ids.
 - **JSON only.** Responses are `Content-Type: application/json`, not HTML. Spring Security also adds
   `X-Content-Type-Options: nosniff`, so a browser will not guess that the response is HTML.
