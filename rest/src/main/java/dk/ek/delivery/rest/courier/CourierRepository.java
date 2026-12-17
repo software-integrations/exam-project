@@ -17,6 +17,7 @@ public class CourierRepository {
     }
 
     // Search: matches name or vehicle. Pagination with LIMIT and OFFSET.
+    // 1L makes the result a long, so a very high page number cannot overflow to a negative OFFSET.
     public List<Courier> search(String search, int page, int size) {
         String like = "%" + search.toLowerCase() + "%";
         return db.sql("""
@@ -24,7 +25,7 @@ public class CourierRepository {
                         WHERE LOWER(name) LIKE ? OR LOWER(vehicle) LIKE ?
                         ORDER BY id LIMIT ? OFFSET ?
                         """)
-                .params(like, like, size, (page - 1) * size)
+                .params(like, like, size, (page - 1L) * size)
                 .query(Courier.class)
                 .list();
     }
