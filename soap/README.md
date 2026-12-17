@@ -78,6 +78,7 @@ curl -X POST http://localhost:8082/services/pickup-points \
 | `src/main/resources/data.sql` | Example data: 4 pickup points, 4 reservations |
 | `SoapApiApplication.java` | Starts the application |
 | `SoapConfig.java` | Publishes the service on `/pickup-points` |
+| `XmlOnlyFilter.java` | Rejects every `POST` that is not `text/xml` (CSRF protection) |
 | `PickupPointService.java` | The **contract**: a Java interface with JAX-WS annotations. The WSDL is generated from it |
 | `PickupPointServiceImpl.java` | The implementation: validation, business rules, faults |
 | `PickupPointRepository.java` | All the SQL |
@@ -234,9 +235,12 @@ That is why cancelling the same reservation twice gives a `NotFoundFault` the se
 ### CSRF
 
 - A CSRF attack needs a browser that sends **cookies** automatically. This API has no cookies, no sessions and no login. There is nothing for an attacker to "ride on".
-- A SOAP call is a `POST` with `Content-Type: text/xml`. That is not a "simple" request in CORS terms.
+- Every `POST` must have `Content-Type: text/xml`. `XmlOnlyFilter` answers `415` to anything else.
+  We need this check because CXF does not look at the content type: an HTML form with `enctype="text/plain"`
+  could otherwise send a valid SOAP envelope from another website.
+- `text/xml` is not a "simple" request in CORS terms.
   A browser must first send a preflight `OPTIONS` request. We have no CORS configuration, so the browser blocks the real request.
-- An HTML `<form>` cannot send `text/xml` either.
+- An HTML `<form>` cannot send `text/xml` at all.
 
 ### Faults as a security tool
 
@@ -258,14 +262,14 @@ File: `postman/soap.postman_collection.json`
 3. Open the collection → **Run** → run all folders **in order**.
 
 Every request is a `POST` with `Content-Type: text/xml` and a SOAP envelope as the body
-(the WSDL request is a `GET`). The tests check the HTTP status and look for text in the XML response.
+(the WSDL request is a `GET`, and the CSRF test sends `text/plain` on purpose). The tests check the HTTP status and look for text in the XML response.
 The base URL is the variable `baseUrl` (`http://localhost:8082`).
 
 | Folder | What it covers |
 |---|---|
 | 1. WSDL | The WSDL is generated and contains the main parts, the 4 operations and the 3 faults |
 | 2. Read operations | `getPickupPoint` and `findPickupPointsByCity` (200). Negative: unknown id (`NotFoundFault`), id is not a number (CXF `soap:Client` fault), XSS attempt (`InvalidInputFault`) |
-| 3. Change operations | `reserveLocker` (200, saves the new id in the variable `reservationId`), free lockers go down, `cancelReservation` (200). Negative: full pickup point (`PickupPointFullFault`), SQL injection attempt (`InvalidInputFault`), unknown pickup point (`NotFoundFault`), cancel twice (`NotFoundFault`) |
+| 3. Change operations | `reserveLocker` (200, saves the new id in the variable `reservationId`), free lockers go down, `cancelReservation` (200). Negative: full pickup point (`PickupPointFullFault`), SQL injection attempt (`InvalidInputFault`), envelope sent as `text/plain` (415, CSRF protection), unknown pickup point (`NotFoundFault`), cancel twice (`NotFoundFault`) |
 
 All faults answer with HTTP 500. That is normal for SOAP.
 
