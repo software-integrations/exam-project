@@ -23,7 +23,7 @@ mvn spring-boot:run       # starts the API on http://localhost:8081
 ```
 
 - Login: `dispatcher` / `password123` (the user is in Keycloak, see `keycloak/delivery-realm.json`)
-- Keycloak needs up to a minute to start. Until then, login answers `503`.
+- Keycloak needs up to a minute to start. Compose waits for the delivery realm before starting REST. When running REST separately, login can return `503` until Keycloak is ready.
 - The data is **reset on every start** (`schema.sql` drops and recreates the tables, `data.sql` fills them).
 - The database is an H2 file in `rest/data/`. You can open it in a database tool with the URL
   `jdbc:h2:file:./data/rest;AUTO_SERVER=TRUE`, user `sa`, empty password.
