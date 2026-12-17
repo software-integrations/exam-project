@@ -97,7 +97,7 @@ Example: `GET /api/v1/deliveries?search=pending&page=1&size=5`
 1. **Security filter** (`SecurityConfig.securityFilterChain`). Spring Security reads the
    `Authorization: Bearer ...` header and gives the token to the `JwtDecoder`.
 2. **JwtDecoder** (`SecurityConfig.jwtDecoder`). It checks the signature (RS256 with
-   Keycloak's public key), the issuer and the expiry time, and asks `TokenDenylist.isRevoked` (Redis). If one check fails: `401`.
+   Keycloak's public key), the issuer, the audience (`delivery-api`) and the expiry time, and asks `TokenDenylist.isRevoked` (Redis). If one check fails: `401`.
 3. **Controller** (`DeliveryController.list`). Spring reads the query parameters. `@Min` / `@Max`
    validate `page` and `size`. Invalid values give `400`.
 4. **Repository** (`DeliveryRepository.search` and `count`). It runs the SQL with `?` parameters.
@@ -342,7 +342,7 @@ Be precise here:
 
 - **Creating**: Keycloak does it. Claims: `jti`, `iss`, `sub`, `iat`, `exp` and more.
 - **The key**: RS256 is asymmetric. Keycloak signs with its private key, and we verify with the public key from `/realms/delivery/protocol/openid-connect/certs`. Our API can check tokens but not create them. With HS256, the same secret would do both.
-- **Validating** (`SecurityConfig.jwtDecoder`): signature → issuer (`JwtIssuerValidator`) → expiry (`JwtTimestampValidator`, no grace time) → not revoked (`TokenDenylist.isRevoked`).
+- **Validating** (`SecurityConfig.jwtDecoder`): signature → issuer (`JwtIssuerValidator`) → audience (`aud` must include `delivery-api`, added by the realm’s audience mapper) → expiry (`JwtTimestampValidator`, no grace time) → not revoked (`TokenDenylist.isRevoked`).
 - **Using**: the client sends the token in the `Authorization` header on every request. The server stores no session.
 - **Revoking** (`AuthController.logout`): the `jti` goes on the Redis denylist.
 
