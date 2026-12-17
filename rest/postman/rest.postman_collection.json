@@ -159,6 +159,38 @@
               }
             }
           ]
+        },
+        {
+          "name": "Request with a token that Keycloak did not sign (negative)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/customers",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwODAvcmVhbG1zL2RlbGl2ZXJ5Iiwic3ViIjoiZGlzcGF0Y2hlciIsImp0aSI6ImZha2UiLCJleHAiOjQxMDI0NDQ4MDB9.iZ22k2BFAg7Np9kTsmuecKVyG8jH4JWoKfF66bCgrgI",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

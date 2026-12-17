@@ -21,7 +21,7 @@ The last three share one business scenario, so read them together.
 
 ## How to run
 
-From the project root, build and start all six APIs and Redis with Docker Compose.
+From the project root, build and start all six APIs, Redis and Keycloak with Docker Compose.
 
 ```bash
 docker compose up --build -d
@@ -34,10 +34,10 @@ To start just the SOAP API, run `docker compose up --build -d soap`.
 ### Run with Maven
 
 For local development outside the containers, use Java 21+ and Maven.
-For the REST API, start Redis from the repository root with `docker compose up -d redis`.
+For the REST API, start Redis and Keycloak from the repository root with `docker compose up -d redis keycloak`.
 
 ```bash
-cd rest && mvn spring-boot:run                             # REST   (8081) + Redis (6379)
+cd rest && mvn spring-boot:run                             # REST   (8081) + Redis (6379) + Keycloak (8080)
 cd soap && mvn spring-boot:run                             # SOAP   (8082)
 cd graphql && mvn spring-boot:run                          # GraphQL + ETL (8083)
 cd grpc && mvn spring-boot:run                             # gRPC   (9090)
@@ -53,7 +53,7 @@ cd server-sent-events && mvn spring-boot:run               # SSE    (8086)
 
 - [x] **Six independent APIs.** Each folder is a separate project with its own database.
 - [x] **Database-stored information.** Every API uses an H2 SQL database (file in `./data`).
-      REST also uses Redis; GraphQL uses five databases (3 shards, warehouse, auth).
+      REST also uses Redis, and Keycloak has its own database with the users; GraphQL uses five databases (3 shards, warehouse, auth).
 - [x] **SQL injection** is prevented the same way everywhere: SQL is only written with `?`
       parameters (prepared statements). User input is never glued into SQL text.
 - [x] **XSS** is prevented by validating input and HTML-escaping free text before it is stored.
@@ -88,4 +88,5 @@ Run a Postman collection on a freshly started API, from top to bottom.
 
 ## Delivery
 
-Zip the six API folders (without `target/` and `data/`), `compose.yaml` (it starts Redis for the REST API) and this README. Do not include links.
+Zip the six API folders (without `target/` and `data/`), the `keycloak` folder, `compose.yaml`
+(it starts Redis and Keycloak for the REST API) and this README. Do not include links.

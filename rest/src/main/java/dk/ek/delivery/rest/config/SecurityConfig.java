@@ -1,6 +1,5 @@
 package dk.ek.delivery.rest.config;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import dk.ek.delivery.rest.auth.TokenDenylist;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -8,36 +7,23 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
-// Security setup: the API is an OAuth2 resource server that accepts JWT bearer tokens.
+// Security setup: the API is an OAuth2 resource server that accepts JWT bearer tokens from Keycloak.
 @Configuration
 public class SecurityConfig {
-
-    // The secret key used to sign and verify JWTs (HMAC-SHA256).
-    private final SecretKey key;
-
-    public SecurityConfig(@Value("${jwt.secret}") String secret) {
-        this.key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -57,33 +43,30 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // Creates and signs new JWTs (used by the login endpoint).
+    // Validates incoming JWTs: signature, issuer, expiry, and that the token is not revoked.
     @Bean
-    public JwtEncoder jwtEncoder() {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(key));
-    }
-
-    // Validates incoming JWTs: signature, expiry, and that the token is not revoked.
-    @Bean
-    public JwtDecoder jwtDecoder(TokenDenylist denylist) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
-                .macAlgorithm(MacAlgorithm.HS256)
+    public JwtDecoder jwtDecoder(TokenDenylist denylist,
+                                 @Value("${keycloak.url}") String keycloakUrl,
+                                 @Value("${keycloak.issuer}") String issuer) {
+        // Keycloak signs the tokens with its private key (RS256). We only need the public key.
+        // Keycloak publishes it on this URL, and the decoder fetches it when the first token arrives.
+        NimbusJwtDecoder decoder = NimbusJwtDecoder
+                .withJwkSetUri(keycloakUrl + "/realms/delivery/protocol/openid-connect/certs")
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .build();
+
+        // The token must come from our own realm in Keycloak.
+        OAuth2TokenValidator<Jwt> rightIssuer = new JwtIssuerValidator(issuer);
+
+        // Expiry check (no extra grace time after "exp").
+        OAuth2TokenValidator<Jwt> notExpired = new JwtTimestampValidator(Duration.ZERO);
 
         // Extra check: reject tokens whose id (jti) is on the Redis denylist.
         OAuth2TokenValidator<Jwt> notRevoked = jwt -> denylist.isRevoked(jwt.getId())
                 ? OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Token has been revoked", null))
                 : OAuth2TokenValidatorResult.success();
 
-        // Expiry check (no extra grace time after "exp") + our revocation check.
-        OAuth2TokenValidator<Jwt> notExpired = new JwtTimestampValidator(Duration.ZERO);
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(notExpired, notRevoked));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(rightIssuer, notExpired, notRevoked));
         return decoder;
-    }
-
-    // BCrypt: slow, salted password hashing.
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
     }
 }

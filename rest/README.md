@@ -18,11 +18,12 @@ You need Java 21+, Maven and Docker.
 
 ```bash
 cd rest
-docker compose up -d redis # starts Redis on port 6379 (needed for token revocation)
+docker compose up -d redis keycloak # Redis (6379, token revocation) and Keycloak (8080, login)
 mvn spring-boot:run       # starts the API on http://localhost:8081
 ```
 
-- Login: `dispatcher` / `password123`
+- Login: `dispatcher` / `password123` (the user is in Keycloak, see `keycloak/delivery-realm.json`)
+- Keycloak needs up to a minute to start. Until then, login answers `503`.
 - The data is **reset on every start** (`schema.sql` drops and recreates the tables, `data.sql` fills them).
 - The database is an H2 file in `rest/data/`. You can open it in a database tool with the URL
   `jdbc:h2:file:./data/rest;AUTO_SERVER=TRUE`, user `sa`, empty password.
@@ -44,13 +45,16 @@ curl http://localhost:8081/api/v1/customers?page=1\&size=5 \
 | File | What it does |
 |---|---|
 | `pom.xml` | The libraries: web, JDBC, validation, OAuth2 resource server, Redis, H2 |
-| [`../compose.yaml`](../compose.yaml) | Starts Redis and the APIs |
-| `src/main/resources/application.properties` | Port, database URL, Redis address, JWT secret and lifetime |
-| `src/main/resources/schema.sql` | Creates the tables `customers`, `couriers`, `deliveries`, `users` |
-| `src/main/resources/data.sql` | Example data and the user `dispatcher` |
+| [`../compose.yaml`](../compose.yaml) | Starts Redis, Keycloak and the APIs |
+| [`../keycloak/delivery-realm.json`](../keycloak/delivery-realm.json) | The Keycloak setup: the realm `delivery`, the client `delivery-api` and the user `dispatcher` |
+| `src/main/resources/application.properties` | Port, database URL, Redis address, Keycloak address and client |
+| `src/main/resources/schema.sql` | Creates the tables `customers`, `couriers`, `deliveries` |
+| `src/main/resources/data.sql` | Example data |
 | `RestApiApplication.java` | Starts the application |
-| `config/SecurityConfig.java` | Security rules, JWT encoder and decoder, BCrypt |
-| `auth/AuthController.java` | `login` (creates a JWT) and `logout` (revokes it) |
+| `config/SecurityConfig.java` | Security rules and the JWT decoder |
+| `auth/AuthController.java` | `login` (gets a JWT from Keycloak) and `logout` (revokes it) |
+| `auth/KeycloakClient.java` | Asks Keycloak for a token |
+| `auth/TokenResponse.java` | The OAuth2 token response |
 | `auth/LoginRequest.java` | JSON body of the login request |
 | `auth/TokenDenylist.java` | Stores revoked token ids in Redis |
 | `common/Link.java` | One HATEOAS link (`href` + `method`) |
@@ -92,8 +96,8 @@ Example: `GET /api/v1/deliveries?search=pending&page=1&size=5`
 
 1. **Security filter** (`SecurityConfig.securityFilterChain`). Spring Security reads the
    `Authorization: Bearer ...` header and gives the token to the `JwtDecoder`.
-2. **JwtDecoder** (`SecurityConfig.jwtDecoder`). It checks the signature (HS256 with our secret),
-   the expiry time, and asks `TokenDenylist.isRevoked` (Redis). If one check fails: `401`.
+2. **JwtDecoder** (`SecurityConfig.jwtDecoder`). It checks the signature (RS256 with
+   Keycloak's public key), the issuer and the expiry time, and asks `TokenDenylist.isRevoked` (Redis). If one check fails: `401`.
 3. **Controller** (`DeliveryController.list`). Spring reads the query parameters. `@Min` / `@Max`
    validate `page` and `size`. Invalid values give `400`.
 4. **Repository** (`DeliveryRepository.search` and `count`). It runs the SQL with `?` parameters.
@@ -147,14 +151,17 @@ The links are **contextual**: they depend on the state of the item.
 
 `AuthController.login`:
 
-1. Reads the BCrypt hash of the user's password from the `users` table.
-2. Compares it with `passwordEncoder.matches`. Wrong user and wrong password give the same `401`.
-3. Builds the claims: `jti` (random UUID), `sub` (username), `iat` (now), `exp` (now + 15 minutes).
-4. Signs the JWT with HS256 (`jwtEncoder.encode`).
-5. Answers in the OAuth2 token response format:
+1. Calls `KeycloakClient.requestToken`. It sends the username and password to Keycloak's token endpoint
+   with `grant_type=password`, together with our client id and client secret.
+2. Keycloak checks the password. Wrong user and wrong password give the same answer (`400 invalid_grant`),
+   and we translate it to `401`.
+3. Keycloak creates the JWT and signs it with its private key (RS256). Some of the claims: `jti` (token id),
+   `iss` (our realm), `sub` (the user's id in Keycloak), `preferred_username`, `iat` and `exp` (15 minutes later).
+4. We return three fields of Keycloak's answer, in the OAuth2 token response format.
+   The refresh token is left out:
 
 ```json
-{ "access_token": "eyJhbGciOiJIUzI1NiJ9...", "token_type": "Bearer", "expires_in": 900 }
+{ "access_token": "eyJhbGciOiJSUzI1NiIs...", "token_type": "Bearer", "expires_in": 900 }
 ```
 
 `AuthController.logout` gets the validated JWT with `@AuthenticationPrincipal Jwt jwt` and calls
@@ -181,7 +188,7 @@ The controllers throw `ResponseStatusException` with a status code. Because of
 | REST constraints, including HATEOAS with contextual links | `toResource` in the controllers, `PagedResponse.of`, `Resource.java`, `Link.java`. Stateless: `SecurityConfig.securityFilterChain` |
 | REST naming convention | The `PATH` constants in the controllers: plural nouns, lowercase, no verbs for resources |
 | Versioning | `/api/v1/...` in every `PATH` constant and in `AuthController` |
-| OAuth2 with JWT | `SecurityConfig` (`oauth2ResourceServer`, `jwtDecoder`, `jwtEncoder`) and `AuthController.login` |
+| OAuth2 with JWT | Keycloak (`keycloak/delivery-realm.json`), `KeycloakClient` and `SecurityConfig` (`oauth2ResourceServer`, `jwtDecoder`) |
 | Revocation in a key-value store independent of the API database | `TokenDenylist.java` (Redis), checked in `SecurityConfig.jwtDecoder`. Redis runs from the root `compose.yaml`; the API data is in H2 |
 | Test suite with positive and negative cases | `postman/rest.postman_collection.json` |
 | All APIs use database-stored data | H2 database: `schema.sql`, `data.sql`, the repositories |
@@ -192,7 +199,7 @@ The controllers throw `ResponseStatusException` with a status code. Because of
 ### SQL injection
 
 Every SQL statement uses `?` placeholders (prepared statements). See all methods in the three
-repositories and the query in `AuthController.login`. The database gets the SQL text and the values
+repositories. The database gets the SQL text and the values
 separately, so a value can never become SQL code.
 
 Example: `search=' OR '1'='1` becomes the plain text value `%' or '1'='1%`. It matches no customer.
@@ -224,18 +231,19 @@ from reading our responses or sending JSON requests with an `Authorization` head
 
 ### Other
 
-- Passwords are stored as BCrypt hashes (`SecurityConfig.passwordEncoder`, `data.sql`).
-- The JWT secret comes from the environment variable `JWT_SECRET`. The value in
+- The API database has no passwords. Keycloak stores them as hashes.
+  The password in `delivery-realm.json` is only an example user for local development.
+- The client secret comes from the environment variable `KEYCLOAK_CLIENT_SECRET`. The value in
   `application.properties` is only a default for local development.
-- Tokens live for 15 minutes (`jwt.ttl-minutes`).
+- Tokens live for 15 minutes (`accessTokenLifespan` in `delivery-realm.json`).
 
 ## 7. Tests
 
 File: `postman/rest.postman_collection.json`
 
-**The collection needs both Redis and the API running.** Without Redis, every request with a token fails.
+**The collection needs Redis, Keycloak and the API running.** Without Keycloak nobody can log in. Without Redis, every request with a token fails.
 
-1. From this folder, run `docker compose up -d redis` and then `mvn spring-boot:run`. Use a fresh start: some tests expect the original data (for example 12 customers).
+1. From this folder, run `docker compose up -d redis keycloak` and then `mvn spring-boot:run`. Wait until <http://localhost:8080> answers. Use a fresh start: some tests expect the original data (for example 12 customers).
 2. Postman → **Import** → choose the file.
 3. Open the collection → **Run** → run all folders **in order**.
 
@@ -245,7 +253,7 @@ The base URL is the variable `baseUrl` (`http://localhost:8081`).
 
 | Folder | What it covers |
 |---|---|
-| 1. Auth | Login (200). Negative: wrong password (401), missing password (400), no token (401 + `WWW-Authenticate` header) |
+| 1. Auth | Login (200). Negative: wrong password (401), missing password (400), no token (401 + `WWW-Authenticate` header), a token that Keycloak did not sign (401) |
 | 2. Customers | Pagination and its links, a page after the last one (empty), search, get by id. Negative: SQL injection attempt, `page=0` (400), unknown id (404) |
 | 3. Couriers | List, search together with pagination, get by id. Negative: unknown id (404) |
 | 4. Deliveries | Middle page with `prev` and `next`, search, contextual links, POST (201 + `Location`), PUT, DELETE (204). Negative: invalid body (400), unknown customer (400), XSS attempt is escaped (and Danish letters are kept), unknown id (404), changing a delivered delivery (409) |
@@ -314,21 +322,27 @@ Status codes used:
 | 401 Unauthorized | No token, bad token, expired token, revoked token, wrong password |
 | 404 Not Found | Unknown id |
 | 409 Conflict | Changing or deleting a delivered delivery |
+| 503 Service Unavailable | Login while Keycloak is not running |
 
 ### Explain how OAuth2 authentication was implemented
 
 Be precise here:
 
-- The API is an **OAuth2 resource server**. `oauth2ResourceServer(oauth2 -> oauth2.jwt(...))` in `SecurityConfig` makes Spring Security read the bearer token (RFC 6750) and validate it as a JWT.
-- `AuthController.login` is a **minimal token endpoint**. It works like the OAuth2 *resource owner password credentials* grant: the client sends username and password and gets an access token. The answer uses the standard OAuth2 token response fields: `access_token`, `token_type`, `expires_in`.
-- There is **no separate authorization server**. Our API issues the tokens and also validates them. In a bigger system the token would come from a dedicated server (for example Keycloak or Microsoft Entra ID), and our API would only validate it.
-- Differences from the full standard: the login body is JSON (the standard token endpoint uses form fields and `grant_type=password`), and there are no refresh tokens, scopes or client ids.
+- **Keycloak is the authorization server.** It knows the users, checks the password and issues the tokens. Its setup is in `keycloak/delivery-realm.json`.
+- **Our API is the resource server.** `oauth2ResourceServer(oauth2 -> oauth2.jwt(...))` in `SecurityConfig` makes Spring Security read the bearer token (RFC 6750) and validate it as a JWT. The API never issues a token itself.
+- **Our API is also the client** when somebody logs in. `KeycloakClient` sends the username and password to Keycloak with the *resource owner password credentials* grant, and identifies itself with a client id and a client secret.
+- **Weakness of this grant:** our API sees the user's password. RFC 9700 (the security best practice for OAuth2) says that this grant must not be used any more. We use it because the assignment asks for a login endpoint and there is no frontend.
+- **What we would do with a frontend:** the *authorization code* grant with PKCE. The user logs in on Keycloak's own page, and the password never passes through our API.
+
+### Why not `oauth2Login()` in Spring Security?
+
+`oauth2Login()` keeps the user logged in with a session cookie. The browser sends that cookie automatically, so we would need CSRF protection, and the API would not be stateless any more.
 
 ### Explain how JWTs are handled
 
-- **Creating** (`AuthController.login`): claims `jti`, `sub`, `iat`, `exp`. Signed with HS256 by `jwtEncoder`.
-- **The key** (`SecurityConfig` constructor): one secret from `jwt.secret`. HS256 is symmetric: the same key signs and verifies. That is fine because the same application does both.
-- **Validating** (`SecurityConfig.jwtDecoder`): signature → expiry (`JwtTimestampValidator`, no grace time) → not revoked (`TokenDenylist.isRevoked`).
+- **Creating**: Keycloak does it. Claims: `jti`, `iss`, `sub`, `iat`, `exp` and more.
+- **The key**: RS256 is asymmetric. Keycloak signs with its private key, and we verify with the public key from `/realms/delivery/protocol/openid-connect/certs`. Our API can check tokens but not create them. With HS256, the same secret would do both.
+- **Validating** (`SecurityConfig.jwtDecoder`): signature → issuer (`JwtIssuerValidator`) → expiry (`JwtTimestampValidator`, no grace time) → not revoked (`TokenDenylist.isRevoked`).
 - **Using**: the client sends the token in the `Authorization` header on every request. The server stores no session.
 - **Revoking** (`AuthController.logout`): the `jti` goes on the Redis denylist.
 
@@ -350,6 +364,7 @@ Alternatives:
 | Rotate the signing key | Revokes **all** tokens of all users at once |
 
 Cost of our choice: one Redis lookup per request, so the server is no longer purely "self-contained JWT". If Redis is down, requests with a token fail.
+The token is only revoked in our API. Keycloak does not know about it, so another API that trusts the same realm would still accept it until it expires.
 
 ### What makes an API RESTful?
 
@@ -397,11 +412,11 @@ An operation is idempotent when doing it many times leaves the server in the sam
 
 Three Base64URL parts with dots between them: `header.payload.signature`.
 
-- **Header**: the algorithm (`HS256`).
+- **Header**: the algorithm (`RS256`) and the id of the key (`kid`).
 - **Payload**: the claims.
-- **Signature**: `HMAC-SHA256(header + "." + payload, secret)`. It proves that nobody changed the token.
+- **Signature**: made from `header + "." + payload` with Keycloak's private key. It proves that Keycloak issued the token and that nobody changed it.
 
-A **claim** is one piece of information in the payload. Ours: `jti` (token id), `sub` (the user), `iat` (issued at), `exp` (expires at).
+A **claim** is one piece of information in the payload. For example: `jti` (token id), `iss` (who issued it), `sub` (the user), `iat` (issued at), `exp` (expires at).
 The payload is only encoded, **not encrypted**. Anyone can read it, so never put secrets in it.
 
 ### How can a JWT be revoked?
@@ -417,7 +432,7 @@ OAuth2 lets an application get limited access to a user's data without getting t
 - **Authorization server**: checks the user and issues tokens.
 - **Resource server**: the API with the data. It validates the token.
 
-In this project: the dispatcher is the resource owner, Postman is the client, and our API is both the token issuer and the resource server.
+In this project: the dispatcher is the resource owner, Keycloak is the authorization server, and our API is the resource server. The client in Keycloak is `delivery-api`, because our login endpoint asks for the token.
 OIDC is a layer on top of OAuth2 for **authentication**. It adds an ID token (a JWT) that says who the user is.
 
 ### SOP, CORS and preflight

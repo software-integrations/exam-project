@@ -1,7 +1,3 @@
--- Login: dispatcher / password123 (the value below is the BCrypt hash of "password123")
-INSERT INTO users (username, password_hash)
-VALUES ('dispatcher', '$2y$10$x7jt/kA9.pm9NfRMuCEjpuP.KA5NYK9xk1Vq3KlTAeUZTkcYY3N8K');
-
 INSERT INTO customers (name, email, city) VALUES
     ('Anna Jensen',     'anna@example.com',    'Copenhagen'),
     ('Bo Nielsen',      'bo@example.com',      'Aarhus'),
