@@ -88,4 +88,4 @@ Run a Postman collection on a freshly started API, from top to bottom.
 
 ## Delivery
 
-Zip the six API folders (without `target/` and `data/`) and this README. Do not include links.
+Zip the six API folders (without `target/` and `data/`), `compose.yaml` (it starts Redis for the REST API) and this README. Do not include links.

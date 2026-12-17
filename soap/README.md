@@ -73,6 +73,7 @@ curl -X POST http://localhost:8082/services/pickup-points \
 | File | What it does |
 |---|---|
 | `pom.xml` | The libraries: web, Apache CXF (SOAP framework), JDBC, H2 |
+| `schema.xml` | A saved copy of the generated WSDL. The API does not use it |
 | `src/main/resources/application.properties` | Port, CXF path `/services`, database URL |
 | `src/main/resources/schema.sql` | Creates the tables `pickup_points` and `reservations` |
 | `src/main/resources/data.sql` | Example data: 4 pickup points, 4 reservations |
@@ -285,7 +286,7 @@ because the last requests cancel the reservation that was created.
 - The XML types come from `model/PickupPoint.java` and `model/Reservation.java` (JAXB).
 - The names of the service and the port come from `@WebService(serviceName = ..., portName = ...)` on `PickupPointServiceImpl`.
 - `SoapConfig.pickupPointEndpoint` publishes the endpoint. From then on CXF serves the WSDL at `/services/pickup-points?wsdl`.
-- If we change the Java interface, the WSDL changes on the next start. There is no WSDL file in the project.
+- If we change the Java interface, the WSDL changes on the next start. The file `schema.xml` is only a saved copy of the WSDL. The API does not use it, so save it again after a change.
 
 ### Explain the structure of the WSDL file
 
