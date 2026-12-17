@@ -8,7 +8,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.util.Locale;
 
 // CSRF protection: a POST must have the content type text/xml, otherwise 415.
 // CXF itself does not check this. A form on another website can send an XML text
@@ -28,6 +27,6 @@ public class XmlOnlyFilter extends HttpFilter {
 
     // True for "text/xml" and "text/xml; charset=utf-8". Null means the header is missing.
     private static boolean isXml(String contentType) {
-        return contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("text/xml");
+        return contentType != null && "text/xml".equalsIgnoreCase(contentType.split(";", 2)[0].trim());
     }
 }
