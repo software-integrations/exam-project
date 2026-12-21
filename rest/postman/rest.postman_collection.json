@@ -163,7 +163,53 @@
       ]
     },
     {
-      "name": "2. Customers",
+      "name": "2. API root",
+      "item": [
+        {
+          "name": "Get API root (HATEOAS entry point)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"HATEOAS: root links to the collections\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json._links.self.href).to.eql('/api/v1');",
+                  "    pm.expect(json._links.customers.href).to.eql('/api/v1/customers');",
+                  "    pm.expect(json._links.couriers.href).to.eql('/api/v1/couriers');",
+                  "    pm.expect(json._links.deliveries.href).to.eql('/api/v1/deliveries');",
+                  "});",
+                  "pm.test(\"HATEOAS: root links to login with POST\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json._links.login.href).to.eql('/api/v1/auth/login');",
+                  "    pm.expect(json._links.login.method).to.eql('POST');",
+                  "});",
+                  "pm.test(\"HATEOAS: every link has href and method\", function () {",
+                  "    const json = pm.response.json();",
+                  "    Object.keys(json._links).forEach(function (rel) {",
+                  "        pm.expect(json._links[rel].href).to.be.a('string');",
+                  "        pm.expect(json._links[rel].method).to.be.a('string');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Customers",
       "item": [
         {
           "name": "List customers - page 1",
@@ -325,7 +371,7 @@
       ]
     },
     {
-      "name": "3. Couriers",
+      "name": "4. Couriers",
       "item": [
         {
           "name": "List couriers",
@@ -432,7 +478,7 @@
       ]
     },
     {
-      "name": "4. Deliveries",
+      "name": "5. Deliveries",
       "item": [
         {
           "name": "List deliveries - page 2",
@@ -901,7 +947,7 @@
       ]
     },
     {
-      "name": "5. Logout and revocation",
+      "name": "6. Logout and revocation",
       "item": [
         {
           "name": "Logout",

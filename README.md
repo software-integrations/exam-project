@@ -12,7 +12,7 @@ and kept as simple as possible. Every folder is its own Maven project and has it
 | 2 | SOAP | [soap](soap/README.md) | Pickup points and locker reservations | `http://localhost:8082/services/pickup-points?wsdl` |
 | 3 | GraphQL | [graphql](graphql/README.md) | Customers and parcels, stored in 3 shards | `http://localhost:8083/graphql` |
 | – | ETL | [graphql/ETL.md](graphql/ETL.md) | Shards → warehouse | mutation `runEtl` |
-| 4 | gRPC | [grpc](grpc/README.md) | Live tracking of a delivery | `localhost:9090` |
+| 4 | gRPC | [grpc](grpc/README.md) | Live tracking of a delivery | `localhost:9091` |
 | 5 | WebSockets | [websockets](websockets/README.md) | Same two operations as gRPC | `ws://localhost:8085/ws/tracking` |
 | 6 | Server-Sent Events | [server-sent-events](server-sent-events/README.md) | Live tracking stream for the receiver | `http://localhost:8086/api/v1/deliveries/1/events` |
 
@@ -21,7 +21,7 @@ The last three share one business scenario, so read them together.
 
 ## How to run
 
-From the project root, build and start all six APIs and Redis with Docker Compose.
+From the project root, build and start all six APIs, Redis and Keycloak with Docker Compose.
 
 ```bash
 docker compose up --build -d
@@ -34,26 +34,28 @@ To start just the SOAP API, run `docker compose up --build -d soap`.
 ### Run with Maven
 
 For local development outside the containers, use Java 21+ and Maven.
-For the REST API, start Redis from the repository root with `docker compose up -d redis`.
+For the REST API, start Redis and Keycloak from the repository root with `docker compose up -d redis keycloak`.
 
 ```bash
-cd rest && mvn spring-boot:run                             # REST   (8081) + Redis (6379)
+cd rest && mvn spring-boot:run                             # REST   (8081) + Redis (6379) + Keycloak (8084)
 cd soap && mvn spring-boot:run                             # SOAP   (8082)
 cd graphql && mvn spring-boot:run                          # GraphQL + ETL (8083)
-cd grpc && mvn spring-boot:run                             # gRPC   (9090)
+cd grpc && mvn spring-boot:run                             # gRPC   (9091)
 cd websockets && mvn spring-boot:run                       # WebSockets (8085)
 cd server-sent-events && mvn spring-boot:run               # SSE    (8086)
 ```
 
 - Start each API from its **own folder** (the database files are created in `./data`).
 - The databases are **reset on every start**, so the tests always begin from the same data.
-- Login where needed (REST, GraphQL): `dispatcher` / `password123`.
+- Login where needed (REST, GraphQL): `dispatcher` / `password123`. REST gets the user from Keycloak
+  (realm `delivery`, imported from `keycloak/delivery-realm.json`); GraphQL checks its own `users` table.
 
 ## Shared requirements
 
 - [x] **Six independent APIs.** Each folder is a separate project with its own database.
 - [x] **Database-stored information.** Every API uses an H2 SQL database (file in `./data`).
-      REST also uses Redis; GraphQL uses five databases (3 shards, warehouse, auth).
+      REST also uses Redis (token revocation) and Keycloak (OAuth2 authorization server);
+      GraphQL uses five databases (3 shards, warehouse, auth).
 - [x] **SQL injection** is prevented the same way everywhere: SQL is only written with `?`
       parameters (prepared statements). User input is never glued into SQL text.
 - [x] **XSS** is prevented by validating input and HTML-escaping free text before it is stored.

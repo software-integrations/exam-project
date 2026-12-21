@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 // Starts the gRPC API. Spring creates the database connection and our classes;
-// GrpcServer then opens the gRPC port (9090).
+// GrpcServer then opens the gRPC port from grpc.port (9091).
 @SpringBootApplication
 public class GrpcApiApplication {
 

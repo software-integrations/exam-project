@@ -1,0 +1,32 @@
+{
+  "realm": "delivery",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "delivery-rest",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["*"],
+      "webOrigins": ["*"]
+    }
+  ],
+  "users": [
+    {
+      "username": "dispatcher",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Dis",
+      "lastName": "Patcher",
+      "email": "dispatcher@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
