@@ -48,13 +48,13 @@ public class SecurityConfig {
     // Validates incoming JWTs: signature, issuer, audience, expiry, and that the token is not revoked.
     @Bean
     public JwtDecoder jwtDecoder(TokenDenylist denylist,
-                                 @Value("${keycloak.url}") String keycloakUrl,
+                                 @Value("${keycloak.jwks-uri}") String jwksUri,
                                  @Value("${keycloak.issuer}") String issuer,
                                  @Value("${keycloak.client-id}") String audience) {
         // Keycloak signs the tokens with its private key (RS256). We only need the public key.
         // Keycloak publishes it on this URL, and the decoder fetches it when the first token arrives.
         NimbusJwtDecoder decoder = NimbusJwtDecoder
-                .withJwkSetUri(keycloakUrl + "/realms/delivery/protocol/openid-connect/certs")
+                .withJwkSetUri(jwksUri)
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .build();
 

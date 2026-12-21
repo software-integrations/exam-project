@@ -10,11 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SecurityConfigTest {
     @Test
-    void requiresDeliveryApiAmongAudiences() {
-        var validator = SecurityConfig.audienceValidator("delivery-api");
+    void requiresDeliveryRestAmongAudiences() {
+        var validator = SecurityConfig.audienceValidator("delivery-rest");
         var token = Jwt.withTokenValue("test").header("alg", "RS256").subject("dispatcher");
         assertTrue(validator.validate(token.build()).hasErrors());
         assertTrue(validator.validate(token.audience(List.of("other")).build()).hasErrors());
-        assertFalse(validator.validate(token.audience(List.of("other", "delivery-api")).build()).hasErrors());
+        assertFalse(validator.validate(token.audience(List.of("other", "delivery-rest")).build()).hasErrors());
     }
 }

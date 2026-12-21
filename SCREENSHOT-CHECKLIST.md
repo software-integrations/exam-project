@@ -15,7 +15,7 @@ Make the Postman window wide enough that nothing is cut off.
 ### Setup
 
 1. `cd grpc && mvn spring-boot:run`
-2. Postman → **New → gRPC**. URL: `localhost:9090`. TLS (lock icon) **off**.
+2. Postman → **New → gRPC**. URL: `localhost:9091`. TLS (lock icon) **off**.
 3. Service definition → **Using server reflection**.
 4. 📸 Optional: one screenshot of the method dropdown showing both RPCs.
 
