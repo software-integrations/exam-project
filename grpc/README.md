@@ -36,7 +36,7 @@ Seed data (reset on every start):
 
 ```bash
 cd grpc
-mvn spring-boot:run        # starts the gRPC server on localhost:9090
+mvn spring-boot:run        # starts the gRPC server on localhost:9091
 mvn test                   # runs the test suite
 ```
 
@@ -51,7 +51,7 @@ No Docker is needed. The database is an H2 file in `grpc/data/` (JDBC URL `jdbc:
 | `src/main/proto/tracking.proto` | **The contract**: service, RPCs and messages |
 | `target/generated-sources/protobuf/` | The generated Java classes (not written by us) |
 | `GrpcApiApplication.java` | Starts Spring |
-| `GrpcServer.java` | Starts the gRPC server on port 9090 and registers our service |
+| `GrpcServer.java` | Starts the gRPC server on port 9091 (`grpc.port`) and registers our service |
 | `TrackingGrpcService.java` | **The gRPC layer**: implements the unary and the streaming RPC |
 | `TrackingService.java` | Business logic + SQL (the same class is used in the WebSockets and SSE APIs) |
 | `Delivery.java`, `TrackingUpdate.java` | Plain data records |
@@ -83,7 +83,9 @@ We never edit generated code. We only **extend** `TrackingServiceImplBase`.
 
 ### 4.3 Starting the server (`GrpcServer.java`)
 
-`ServerBuilder.forPort(9090).addService(trackingGrpcService).addService(ProtoReflectionService.newInstance()).build().start()`
+`ServerBuilder.forPort(port).addService(trackingGrpcService).addService(ProtoReflectionService.newInstance()).build().start()`
+
+`port` is injected from `grpc.port` in `application.properties` (9091: 9090 is taken by Prometheus in the other project).
 
 - `addService(trackingGrpcService)` registers our implementation.
 - `ProtoReflectionService` is server reflection: a client like Postman can ask the server for its contract.
@@ -167,7 +169,7 @@ Setup:
 
 1. Start the API: `mvn spring-boot:run`.
 2. Postman → **New** → **gRPC**.
-3. Server URL: `localhost:9090`. Keep the lock icon (TLS) **off**.
+3. Server URL: `localhost:9091`. Keep the lock icon (TLS) **off**.
 4. Service definition → **Using server reflection** (or import `src/main/proto/tracking.proto`).
 5. Pick the method from the dropdown.
 

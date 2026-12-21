@@ -1,10 +1,14 @@
 x-java-build: &java-build
   dockerfile_inline: |
+    # syntax=docker/dockerfile:1
     FROM maven:3-eclipse-temurin-21 AS build
     WORKDIR /app
     COPY pom.xml .
     COPY src ./src
-    RUN mvn -B package
+    # The cache mount keeps the Maven repository between builds, so dependencies are
+    # downloaded once instead of on every "docker compose build". The retry count makes
+    # Maven try again when a download is cut off (a flaky mirror or connection).
+    RUN --mount=type=cache,target=/root/.m2 mvn -B -Dmaven.wagon.http.retryHandler.count=3 package
 
     FROM eclipse-temurin:21-jre
     WORKDIR /app
@@ -22,12 +26,30 @@ services:
       timeout: 2s
       retries: 15
 
+  # The OAuth2 authorization server: it holds the users and signs the JWTs.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    # start-dev = development mode. --import-realm reads /opt/keycloak/data/import on startup.
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Fixed hostname: the issuer in the token is always this URL, whichever host was used.
+      KC_HOSTNAME: http://localhost:8084
+    volumes:
+      - ./keycloak/delivery-realm.json:/opt/keycloak/data/import/delivery-realm.json:ro
+    ports:
+      - "127.0.0.1:8084:8080"
+
   rest:
     build:
       <<: *java-build
       context: ./rest
     environment:
       SPRING_DATA_REDIS_HOST: redis
+      # Inside the compose network Keycloak is reached as "keycloak", not as "localhost".
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/delivery/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/delivery/protocol/openid-connect/token
     depends_on:
       redis:
         condition: service_healthy
@@ -51,7 +73,7 @@ services:
       <<: *java-build
       context: ./grpc
     ports:
-      - "127.0.0.1:9090:9090"
+      - "127.0.0.1:9091:9091"
 
   websockets:
     build:
