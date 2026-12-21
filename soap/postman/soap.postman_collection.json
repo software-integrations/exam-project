@@ -495,6 +495,84 @@
           ]
         },
         {
+          "name": "reserveLocker - sent as text/plain (negative, CSRF protection)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": "{{baseUrl}}/services/pickup-points",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"\n                  xmlns:pic=\"http://delivery.ek.dk/pickup\">\n  <soapenv:Header/>\n  <soapenv:Body>\n    <pic:reserveLocker><pickupPointId>2</pickupPointId><trackingNumber>DK-999999</trackingNumber></pic:reserveLocker>\n  </soapenv:Body>\n</soapenv:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 415\", function () {",
+                  "    pm.response.to.have.status(415);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "reserveLocker - sent as text/xml-invalid (negative, invalid media type)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml-invalid"
+              }
+            ],
+            "url": "{{baseUrl}}/services/pickup-points",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"\n                  xmlns:pic=\"http://delivery.ek.dk/pickup\">\n  <soapenv:Header/>\n  <soapenv:Body>\n    <pic:reserveLocker><pickupPointId>2</pickupPointId><trackingNumber>DK-999999</trackingNumber></pic:reserveLocker>\n  </soapenv:Body>\n</soapenv:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 415\", function () {",
+                  "    pm.response.to.have.status(415);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "reserveLocker - unknown pickup point (negative, NotFoundFault)",
           "request": {
             "method": "POST",

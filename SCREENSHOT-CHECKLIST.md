@@ -84,5 +84,5 @@ If Postman does not let you override the `Origin` header in step 10, write in th
   - `websockets/websockets-postman-screenshots.pdf`
 - [ ] Caption every screenshot with its step number and positive/negative, e.g. "Step 7 – negative: invalid coordinates → INVALID_ARGUMENT".
 - [ ] On a Mac: number the screenshot file names so they stay in order, select them all in Finder → right-click → **Quick Actions → Create PDF**.
-- [ ] Optional last page: a screenshot of `mvn test` passing (gRPC: 6 tests, WebSockets: 8 tests).
+- [ ] Optional last page: a screenshot of `mvn test` passing (gRPC: 7 tests, WebSockets: 8 tests).
 - [ ] Delete this checklist file before zipping the hand-in.

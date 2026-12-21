@@ -11,7 +11,9 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
@@ -19,21 +21,11 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 import java.time.Duration;
+import java.util.List;
 
-// Security setup: the API is an OAuth2 resource server. Keycloak (the authorization server)
-// issues the JWTs and signs them with its private key; the API only validates them.
+// Security setup: the API is an OAuth2 resource server that accepts JWT bearer tokens from Keycloak.
 @Configuration
 public class SecurityConfig {
-
-    // Who issued the tokens, and where Keycloak publishes the public keys we verify with.
-    private final String issuer;
-    private final String jwksUri;
-
-    public SecurityConfig(@Value("${keycloak.issuer}") String issuer,
-                          @Value("${keycloak.jwks-uri}") String jwksUri) {
-        this.issuer = issuer;
-        this.jwksUri = jwksUri;
-    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -53,21 +45,38 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // Validates incoming JWTs: Keycloak's signature, the issuer, the expiry, and not revoked.
+    // Validates incoming JWTs: signature, issuer, audience, expiry, and that the token is not revoked.
     @Bean
-    public JwtDecoder jwtDecoder(TokenDenylist denylist) {
-        // The public keys come from Keycloak's JWKS endpoint. RS256: only Keycloak can sign.
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri).build();
+    public JwtDecoder jwtDecoder(TokenDenylist denylist,
+                                 @Value("${keycloak.jwks-uri}") String jwksUri,
+                                 @Value("${keycloak.issuer}") String issuer,
+                                 @Value("${keycloak.client-id}") String audience) {
+        // Keycloak signs the tokens with its private key (RS256). We only need the public key.
+        // Keycloak publishes it on this URL, and the decoder fetches it when the first token arrives.
+        NimbusJwtDecoder decoder = NimbusJwtDecoder
+                .withJwkSetUri(jwksUri)
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .build();
+
+        // The token must come from our own realm in Keycloak.
+        OAuth2TokenValidator<Jwt> rightIssuer = new JwtIssuerValidator(issuer);
+
+        // Keycloak can issue tokens for other services in this realm.
+        OAuth2TokenValidator<Jwt> rightAudience = audienceValidator(audience);
+
+        // Expiry check (no extra grace time after "exp").
+        OAuth2TokenValidator<Jwt> notExpired = new JwtTimestampValidator(Duration.ZERO);
 
         // Extra check: reject tokens whose id (jti) is on the Redis denylist.
         OAuth2TokenValidator<Jwt> notRevoked = jwt -> denylist.isRevoked(jwt.getId())
                 ? OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Token has been revoked", null))
                 : OAuth2TokenValidatorResult.success();
 
-        // Expiry check (no extra grace time after "exp"), issuer check, and our revocation check.
-        OAuth2TokenValidator<Jwt> notExpired = new JwtTimestampValidator(Duration.ZERO);
-        OAuth2TokenValidator<Jwt> fromOurKeycloak = new JwtIssuerValidator(issuer);
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(notExpired, fromOurKeycloak, notRevoked));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(rightIssuer, rightAudience, notExpired, notRevoked));
         return decoder;
+    }
+    static OAuth2TokenValidator<Jwt> audienceValidator(String audience) {
+        return new JwtClaimValidator<List<String>>("aud",
+                values -> values != null && values.contains(audience));
     }
 }

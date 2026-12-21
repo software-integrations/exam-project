@@ -221,6 +221,49 @@
           ]
         },
         {
+          "name": "Report NaN as latitude (negative)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/deliveries/1/locations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": \"NaN\",\n  \"lng\": 12.56\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Error explains the valid range\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.detail).to.include('lat must be between');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Report location without lng (negative)",
           "request": {
             "method": "POST",

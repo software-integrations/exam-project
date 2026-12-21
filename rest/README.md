@@ -23,7 +23,8 @@ mvn spring-boot:run                 # starts the API on http://localhost:8081
 ```
 
 - Login: `dispatcher` / `password123`. The user lives in Keycloak, not in the API's database.
-- Keycloak needs ~20 seconds on the first start. It imports `keycloak/delivery-realm.json` by itself.
+- Keycloak imports `keycloak/delivery-realm.json` on first startup. Compose waits for the delivery realm before starting REST.
+  Login returns 503 if Keycloak is unreachable.
   It is ready when `http://localhost:8084/realms/delivery/.well-known/openid-configuration` answers.
 - Keycloak admin console: `http://localhost:8084`, user `admin` / `admin`. Nothing has to be clicked there.
 - Port 8084 and not 8080, because 8080 is often taken by other projects. `KC_HOSTNAME` in `compose.yaml`
@@ -112,7 +113,7 @@ Example: `GET /api/v1/deliveries?search=pending&page=1&size=5`
 1. **Security filter** (`SecurityConfig.securityFilterChain`). Spring Security reads the
    `Authorization: Bearer ...` header and gives the token to the `JwtDecoder`.
 2. **JwtDecoder** (`SecurityConfig.jwtDecoder`). It checks the signature (RS256, with the public keys
-   from Keycloak's JWKS endpoint), the issuer, the expiry time, and asks `TokenDenylist.isRevoked` (Redis).
+   from Keycloak's JWKS endpoint), the issuer, the audience (must include `delivery-rest`), the expiry time, and asks `TokenDenylist.isRevoked` (Redis).
    If one check fails: `401`.
 3. **Controller** (`DeliveryController.list`). Spring reads the query parameters. `@Min` / `@Max`
    validate `page` and `size`. Invalid values give `400`.
@@ -229,7 +230,7 @@ The controllers throw `ResponseStatusException` with a status code. Because of
 | REST constraints, including HATEOAS with contextual links | `toResource` in the controllers, `PagedResponse.of`, `Resource.java`, `Link.java`. The entry point: `ApiRootController.root`. Stateless: `SecurityConfig.securityFilterChain` |
 | REST naming convention | The `PATH` constants in the controllers: plural nouns, lowercase, no verbs for resources |
 | Versioning | `/api/v1/...` in every `PATH` constant and in `AuthController` |
-| OAuth2 with JWT | Keycloak in `compose.yaml` is the authorization server; `SecurityConfig.jwtDecoder` validates RS256 tokens with Keycloak's JWKS and the issuer; `AuthController.login` proxies the password grant |
+| OAuth2 with JWT | Keycloak in `compose.yaml` is the authorization server; `SecurityConfig.jwtDecoder` validates RS256 tokens with Keycloak's JWKS and checks the issuer and audience; `AuthController.login` proxies the password grant |
 | Revocation in a key-value store independent of the API database | `TokenDenylist.java` (Redis), checked in `SecurityConfig.jwtDecoder`. Redis runs from the root `compose.yaml`; the API data is in H2 |
 | Test suite with positive and negative cases | `postman/rest.postman_collection.json` |
 | All APIs use database-stored data | H2 database: `schema.sql`, `data.sql`, the repositories |
@@ -250,7 +251,7 @@ No SQL is built by adding user input to a string. The `ORDER BY` is fixed text.
 
 ### XSS
 
-- **Escaping on input.** `Sanitizer.clean` HTML-escapes free text before it is stored. It is used in
+- **Escaping on input.** `Sanitizer.clean` decodes existing entities before escaping text for storage, so PUT does not double-escape addresses. It is used in
   `DeliveryController.create` and `update` for `address`. `<script>` is stored as `&lt;script&gt;`.
   A browser shows it as text and does not run it.
 - **Validation.** `DeliveryRequest` only accepts four values for `status` (`@Pattern`) and numbers for the ids.
@@ -379,6 +380,7 @@ Be precise here:
 - **Our API is the resource server.** `oauth2ResourceServer(oauth2 -> oauth2.jwt(...))` in `SecurityConfig.securityFilterChain` makes Spring Security read the bearer token (RFC 6750) and validate it as a JWT.
 - `AuthController.login` is a **proxy** to Keycloak's token endpoint using the *resource owner password credentials* grant (`grant_type=password`). It posts `client_id`, `username` and `password` as form fields and passes `access_token`, `token_type`, `expires_in` back to the client.
 - Why a proxy and not a direct call from the client? The assignment requires a login endpoint in the API, and the client does not need to know that Keycloak exists.
+- The password grant lets the Postman demo log in without a browser, but exposes the password to the API. For production, use authorization code with PKCE instead.
 - Error mapping: Keycloak answers `400 invalid_grant` for a wrong password (RFC 6749 §5.2). The API translates that to `401`, the correct answer for a login endpoint.
 - The realm, the client and the user are imported from `keycloak/delivery-realm.json`, so nothing has to be clicked in the Keycloak admin console.
 
@@ -393,7 +395,7 @@ Be precise here:
 
 - **Creating**: inside Keycloak. The claims include `jti` (token id), `sub` (user id), `preferred_username`, `iss`, `iat` and `exp` (5 minutes).
 - **The keys** (`SecurityConfig` constructor): the API downloads Keycloak's public keys from `keycloak.jwks-uri` and verifies with RS256. Only Keycloak has the private key.
-- **Validating** (`SecurityConfig.jwtDecoder`): signature → issuer (`JwtIssuerValidator`, must be exactly `keycloak.issuer`) → expiry (`JwtTimestampValidator`, no grace time) → not revoked (`TokenDenylist.isRevoked`).
+- **Validating** (`SecurityConfig.jwtDecoder`): signature → issuer (`JwtIssuerValidator`, must be exactly `keycloak.issuer`) → audience (`aud` must include `delivery-rest`, added by the realm mapper) → expiry (`JwtTimestampValidator`, no grace time) → not revoked (`TokenDenylist.isRevoked`).
 - **Using**: the client sends the token in the `Authorization` header on every request. The server stores no session.
 - **Revoking** (`AuthController.logout`): the `jti` goes on the Redis denylist. Keycloak does not revoke access tokens by itself, which is exactly why the assignment asks for our own key-value store.
 

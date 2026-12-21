@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
@@ -62,6 +63,8 @@ public class AuthController {
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {
                     });
+        } catch (ResourceAccessException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Keycloak is unavailable");
         } catch (RestClientResponseException e) {
             // Keycloak answers "400 invalid_grant" for a wrong user or password (RFC 6749 §5.2).
             // Our endpoint is a normal REST endpoint, so it answers 401 Unauthorized instead.

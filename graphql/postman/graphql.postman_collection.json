@@ -572,6 +572,47 @@
           ]
         },
         {
+          "name": "registerCustomer - Danish letters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"mutation ($name: String!, $email: String!, $city: String!) { registerCustomer(name: $name, email: $email, city: $city) { id shard email name city } }\",\n  \"variables\": {\n    \"name\": \"Søren Ærø\",\n    \"email\": \"soren@example.com\",\n    \"city\": \"Århus\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Danish letters are not changed\", function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data.registerCustomer.name).to.eql('Søren Ærø');",
+                  "    pm.expect(json.data.registerCustomer.city).to.eql('Århus');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "createParcel",
           "request": {
             "method": "POST",

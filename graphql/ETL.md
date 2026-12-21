@@ -103,7 +103,8 @@ Solution in the warehouse (`warehouse-schema.sql`):
 
 ## 5. Showcase at the exam
 
-1. Start the API: `mvn spring-boot:run`.
+1. Start the API: `mvn spring-boot:run`. Do not use Docker here: the H2 console in step 2 only
+   accepts connections from the same machine, so it refuses a browser outside the container.
 2. Open `http://localhost:8083/h2-console`. User `sa`, empty password. JDBC URLs:
    - `jdbc:h2:file:./data/shard0;AUTO_SERVER=TRUE` (also `shard1`, `shard2`)
    - `jdbc:h2:file:./data/warehouse;AUTO_SERVER=TRUE`
