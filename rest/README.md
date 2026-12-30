@@ -37,14 +37,13 @@ mvn spring-boot:run                 # starts the API on http://localhost:8081
 Quick try:
 
 ```bash
+curl http://localhost:8081/api/v1     # the root: links to everything, no token needed
+
 curl -X POST http://localhost:8081/api/v1/auth/login \
      -H "Content-Type: application/json" \
      -d '{"username":"dispatcher","password":"password123"}'
 
 curl http://localhost:8081/api/v1/customers?page=1\&size=5 \
-     -H "Authorization: Bearer <access_token from login>"
-
-curl http://localhost:8081/api/v1 \
      -H "Authorization: Bearer <access_token from login>"
 ```
 
@@ -60,7 +59,7 @@ curl -X POST http://localhost:8084/realms/delivery/protocol/openid-connect/token
 
 | File | What it does |
 |---|---|
-| `pom.xml` | The libraries: web, JDBC, validation, OAuth2 resource server, Redis, H2 |
+| `pom.xml` | The libraries: web, HATEOAS, JDBC, validation, OAuth2 resource server, Redis, H2 |
 | [`../compose.yaml`](../compose.yaml) | Starts Redis, Keycloak and the APIs |
 | [`../keycloak/delivery-realm.json`](../keycloak/delivery-realm.json) | The Keycloak realm: one client (`delivery-rest`) and the user `dispatcher` |
 | `src/main/resources/application.properties` | Port, database URL, Redis address, Keycloak URLs and client id |
@@ -71,16 +70,15 @@ curl -X POST http://localhost:8084/realms/delivery/protocol/openid-connect/token
 | `auth/AuthController.java` | `login` (asks Keycloak for a token) and `logout` (revokes it) |
 | `auth/LoginRequest.java` | JSON body of the login request |
 | `auth/TokenDenylist.java` | Stores revoked token ids in Redis |
-| `common/Link.java` | One HATEOAS link (`href` + `method`) |
-| `common/Resource.java` | One item + its `_links` |
-| `common/PagedResponse.java` | One page of items + paging info + paging links |
+| `common/PageModels.java` | One page in HAL: the items in `_embedded`, the numbers in `page`, the paging links |
 | `common/Sanitizer.java` | HTML-escapes text (XSS protection) |
-| `customer/Customer.java`, `courier/Courier.java`, `delivery/Delivery.java` | The data records (one database row each) |
+| `customer/Customer.java`, `courier/Courier.java`, `delivery/Delivery.java` | The data records (one database row each). `@Relation` names the list in `_embedded` |
+| `customer/CustomerModelAssembler.java`, `courier/CourierModelAssembler.java`, `delivery/DeliveryModelAssembler.java` | HATEOAS: turn one record into a HAL resource with its links |
 | `customer/CustomerRepository.java`, `courier/CourierRepository.java`, `delivery/DeliveryRepository.java` | All the SQL |
 | `customer/CustomerController.java`, `courier/CourierController.java` | GET list and GET by id |
 | `delivery/DeliveryController.java` | GET list, GET by id, POST, PUT, DELETE |
 | `delivery/DeliveryRequest.java` | JSON body for POST and PUT, with validation rules |
-| `root/ApiRoot.java`, `root/ApiRootController.java` | The root resource: `GET /api/v1` returns links to everything |
+| `root/ApiRootController.java` | The root resource: `GET /api/v1` returns links to everything |
 | `postman/rest.postman_collection.json` | The test suite |
 
 All Java files are in `src/main/java/dk/ek/delivery/rest/`.
@@ -104,7 +102,8 @@ All Java files are in `src/main/java/dk/ek/delivery/rest/`.
 | PUT | `/api/v1/deliveries/{id}` | 200, 404 or 409 |
 | DELETE | `/api/v1/deliveries/{id}` | 204, 404 or 409 |
 
-Only `login` is open. Everything else needs `Authorization: Bearer <token>`.
+Only `login` and the root (`GET /api/v1`) are open. Everything else needs `Authorization: Bearer <token>`.
+Successful responses are `application/hal+json` (see HATEOAS below).
 
 ### The path of a request
 
@@ -118,9 +117,9 @@ Example: `GET /api/v1/deliveries?search=pending&page=1&size=5`
 3. **Controller** (`DeliveryController.list`). Spring reads the query parameters. `@Min` / `@Max`
    validate `page` and `size`. Invalid values give `400`.
 4. **Repository** (`DeliveryRepository.search` and `count`). It runs the SQL with `?` parameters.
-5. **HATEOAS** (`DeliveryController.toResource`). Every delivery is wrapped in a `Resource` with links.
-6. **Paging** (`PagedResponse.of`). It adds `page`, `size`, `totalItems`, `totalPages` and the paging links.
-7. Spring turns the object into JSON.
+5. **HATEOAS** (`DeliveryModelAssembler.toModel`). Every delivery becomes an `EntityModel` with its links.
+6. **Paging** (`PageModels.of`). It puts the items in `_embedded`, adds the `page` numbers and the paging links.
+7. Spring HATEOAS turns the object into HAL JSON (`application/hal+json`).
 
 ### Search and pagination
 
@@ -134,52 +133,86 @@ ORDER BY id LIMIT ? OFFSET ?
 
 - **Search**: the parameter is `"%" + search.toLowerCase() + "%"`. An empty search gives `%%`, which matches everything.
 - **Pagination**: `LIMIT` is the page size. `OFFSET` is `(page - 1) * size` = the rows to skip.
-- `count(search)` returns the total number of matches. `PagedResponse.of` uses it to calculate `totalPages`.
+- `count(search)` returns the total number of matches. `PageModels.of` uses it to calculate `totalPages`.
 - Pages start at 1. Default: `page=1`, `size=10`. Maximum size: 100.
+
+A page in HAL (`GET /api/v1/customers?page=1&size=5`, shortened):
+
+```json
+{
+  "_embedded": { "customers": [ { "id": 1, "name": "Anna Jensen", ..., "_links": { ... } }, ... ] },
+  "_links": {
+    "self":  { "href": "http://localhost:8081/api/v1/customers?page=1&size=5" },
+    "first": { "href": "http://localhost:8081/api/v1/customers?page=1&size=5" },
+    "next":  { "href": "http://localhost:8081/api/v1/customers?page=2&size=5" },
+    "last":  { "href": "http://localhost:8081/api/v1/customers?page=3&size=5" }
+  },
+  "page": { "size": 5, "totalElements": 12, "totalPages": 3, "number": 1 }
+}
+```
+
+- `number` is our page number, so it starts at 1 like the `page` parameter.
+- A page with no items has no `_embedded` at all. That is normal HAL behaviour.
 
 What each resource searches in: customers → name or city. Couriers → name or vehicle. Deliveries → address or status.
 
 ### HATEOAS
 
-A single item (`DeliveryController.toResource`):
+We use **Spring HATEOAS** (`spring-boot-starter-hateoas`), and the responses are real **HAL**
+(`Content-Type: application/hal+json`).
+
+A single item (`DeliveryModelAssembler.toModel`):
 
 ```json
 {
   "id": 4, "customerId": 3, "courierId": null, "address": "Vestergade 22, Odense", "status": "PENDING",
   "_links": {
-    "self":       { "href": "/api/v1/deliveries/4", "method": "GET" },
-    "collection": { "href": "/api/v1/deliveries",   "method": "GET" },
-    "customer":   { "href": "/api/v1/customers/3",  "method": "GET" },
-    "update":     { "href": "/api/v1/deliveries/4", "method": "PUT" },
-    "delete":     { "href": "/api/v1/deliveries/4", "method": "DELETE" }
+    "self":       { "href": "http://localhost:8081/api/v1/deliveries/4" },
+    "collection": { "href": "http://localhost:8081/api/v1/deliveries" },
+    "customer":   { "href": "http://localhost:8081/api/v1/customers/3" },
+    "update":     { "href": "http://localhost:8081/api/v1/deliveries/4" },
+    "delete":     { "href": "http://localhost:8081/api/v1/deliveries/4" }
   }
 }
 ```
+
+How the links are built:
+
+```java
+linkTo(methodOn(DeliveryController.class).getById(delivery.id())).withSelfRel()
+```
+
+`methodOn` "calls" the controller method without running it. `linkTo` reads its `@GetMapping` and
+`@RequestMapping` and builds the URL. A URL is never written as text, so if a mapping changes, the links change with it.
+The URLs are absolute (with host and port), which is the normal style in HAL.
 
 The links are **contextual**: they depend on the state of the item.
 
 - `courier` only exists when a courier is assigned.
 - `update` and `delete` only exist when the status is not `DELIVERED`.
-- In a page (`PagedResponse.of`): `prev` only exists after page 1, `next` only exists before the last page.
+- In a page (`PageModels.of`): `prev` only exists after page 1, `next` only exists before the last page.
 
-`Resource.java` uses `@JsonUnwrapped`, so the fields of the item and `_links` are in the same JSON object.
+HAL links have no HTTP method. The **relation name** says what a link is for: `update` = `PUT`, `delete` = `DELETE`.
+A link that is missing means the action is not allowed right now.
+
+`EntityModel` puts the fields of the item and `_links` in the same JSON object.
 
 **The root of the API** (`ApiRootController.root`) is where a client starts. It has no data of its own, only links:
 
 ```json
 {
   "_links": {
-    "self":       { "href": "/api/v1",               "method": "GET" },
-    "customers":  { "href": "/api/v1/customers",     "method": "GET" },
-    "couriers":   { "href": "/api/v1/couriers",      "method": "GET" },
-    "deliveries": { "href": "/api/v1/deliveries",    "method": "GET" },
-    "login":      { "href": "/api/v1/auth/login",    "method": "POST" }
+    "self":       { "href": "http://localhost:8081/api/v1" },
+    "customers":  { "href": "http://localhost:8081/api/v1/customers" },
+    "couriers":   { "href": "http://localhost:8081/api/v1/couriers" },
+    "deliveries": { "href": "http://localhost:8081/api/v1/deliveries" },
+    "login":      { "href": "http://localhost:8081/api/v1/auth/login" }
   }
 }
 ```
 
-A client can follow these links instead of hardcoding the URLs. The root is built from the `PATH` constants
-of the other controllers, so a URL is written in exactly one place. Like `login`, the root needs no token:
+A client can follow these links instead of hardcoding the URLs. The root builds them with `linkTo` from the
+other controllers, so a URL is written in exactly one place. Like `login`, the root needs no token:
 a new client must be able to read it to discover where to log in. It only reveals URLs, never data, and
 the collections it links to still need `Authorization: Bearer <token>`.
 
@@ -228,7 +261,7 @@ The controllers throw `ResponseStatusException` with a status code. Because of
 | 3 GET endpoints that return one item by ID | `getById` in the same three controllers |
 | 1 POST, 1 PUT, 1 DELETE | `create`, `update`, `delete` in `DeliveryController` |
 | Login and logout endpoints | `login` and `logout` in `AuthController` |
-| REST constraints, including HATEOAS with contextual links | `toResource` in the controllers, `PagedResponse.of`, `Resource.java`, `Link.java`. The entry point: `ApiRootController.root`. Stateless: `SecurityConfig.securityFilterChain` |
+| REST constraints, including HATEOAS with contextual links | Spring HATEOAS (HAL): the three `*ModelAssembler` classes and `PageModels.of`. The entry point: `ApiRootController.root`. Stateless: `SecurityConfig.securityFilterChain` |
 | REST naming convention | The `PATH` constants in the controllers: plural nouns, lowercase, no verbs for resources |
 | Versioning | `/api/v1/...` in every `PATH` constant and in `AuthController` |
 | OAuth2 with JWT | Keycloak in `compose.yaml` is the authorization server; `SecurityConfig.jwtDecoder` validates RS256 tokens with Keycloak's JWKS and checks the issuer and audience; `AuthController.login` proxies the password grant |
@@ -246,7 +279,7 @@ repositories and the query in `AuthController.login`. The database gets the SQL 
 separately, so a value can never become SQL code.
 
 Example: `search=' OR '1'='1` becomes the plain text value `%' or '1'='1%`. It matches no customer.
-The Postman request "Search with SQL injection attempt" proves it: `totalItems` is 0.
+The Postman request "Search with SQL injection attempt" proves it: `page.totalElements` is 0.
 
 No SQL is built by adding user input to a string. The `ORDER BY` is fixed text.
 
@@ -256,7 +289,7 @@ No SQL is built by adding user input to a string. The `ORDER BY` is fixed text.
   `DeliveryController.create` and `update` for `address`. `<script>` is stored as `&lt;script&gt;`.
   A browser shows it as text and does not run it.
 - **Validation.** `DeliveryRequest` only accepts four values for `status` (`@Pattern`) and numbers for the ids.
-- **JSON only.** Responses are `Content-Type: application/json`, not HTML. Spring Security also adds
+- **JSON only.** Responses are `Content-Type: application/hal+json` (JSON), not HTML. Spring Security also adds
   `X-Content-Type-Options: nosniff`, so a browser will not guess that the response is HTML.
 
 ### CSRF
@@ -296,10 +329,11 @@ The base URL is the variable `baseUrl` (`http://localhost:8081`).
 | Folder | What it covers |
 |---|---|
 | 1. Auth | Login (200). Negative: wrong password (401), missing password (400), no token (401 + `WWW-Authenticate` header) |
-| 2. Customers | Pagination and its links, search, get by id. Negative: SQL injection attempt, `page=0` (400), unknown id (404) |
-| 3. Couriers | List, search together with pagination, get by id. Negative: unknown id (404) |
-| 4. Deliveries | Middle page with `prev` and `next`, search, contextual links, POST (201 + `Location`), PUT, DELETE (204). Negative: invalid body (400), unknown customer (400), XSS attempt is escaped, unknown id (404), changing a delivered delivery (409) |
-| 5. Logout and revocation | Logout (204). Negative: the same token is now rejected (401) |
+| 2. API root | The root's links to the collections and to login, and the `application/hal+json` content type |
+| 3. Customers | Pagination and its links, search, get by id. Negative: SQL injection attempt, `page=0` (400), unknown id (404) |
+| 4. Couriers | List, search together with pagination, get by id. Negative: unknown id (404) |
+| 5. Deliveries | Middle page with `prev` and `next`, search, contextual links, POST (201 + `Location`), PUT, DELETE (204). Negative: invalid body (400), unknown customer (400), XSS attempt is escaped, unknown id (404), changing a delivered delivery (409) |
+| 6. Logout and revocation | Logout (204). Negative: the same token is now rejected (401) |
 
 To run the suite again, restart the API first (the data resets).
 
@@ -318,25 +352,24 @@ To run the suite again, restart the API first (the data resets).
 
 - The client starts at `GET /api/v1` (`ApiRootController.root`). It answers with links to the three collections and to login, so the client never builds a URL itself.
 - Every resource response contains `_links`. The client follows links instead of building URLs itself.
-- One item: `toResource` in each controller builds a `Map<String, Link>` and wraps the item in `Resource`.
-- A page: `PagedResponse.of` adds `self`, `first`, `prev`, `next`, `last`.
-- The links are contextual. Show the two `if` statements in `DeliveryController.toResource` and the two in `PagedResponse.of`.
-- Each `Link` has `href` and `method`, so the client also knows which HTTP method to use.
+- One item: the `*ModelAssembler` classes (a Spring HATEOAS `RepresentationModelAssembler`) wrap the record in an `EntityModel` and add links with `linkTo(methodOn(...))`. The URLs come from the controller mappings, never from strings.
+- A page: `PageModels.of` puts the items in `_embedded` and adds `self`, `first`, `prev`, `next`, `last`.
+- The links are contextual. Show the two `if` statements in `DeliveryModelAssembler.toModel` and the two in `PageModels.of`.
+- The relation name tells the client what a link does (`update`, `delete`). A missing link means "not allowed now".
 
 ### Is this HATEOAS actually HAL?
 
-- It is **HAL-style**, not strict HAL. We borrow HAL's `_links` object, link objects with `href`, and the registered relation names `self`, `first`, `prev`, `next`, `last`, `collection`.
-- Our own additions: a `method` member on each link (HAL does not have it; HAL-FORMS has `method` in `_templates`), and the relation names `update` and `delete` (HAL's registered name for "change this" is `edit`).
-- Not HAL: the media type is `application/json`, not `application/hal+json`, and a page keeps its items in `items`, not in `_embedded`.
-- Say it like that in the exam. Naming the difference is stronger than claiming "we use HAL".
+- Yes. Spring HATEOAS renders strict HAL with the media type `application/hal+json`: links in `_links`, list items in `_embedded`, and the registered relation names `self`, `first`, `prev`, `next`, `last`, `collection`.
+- HAL links only have an `href`, no HTTP method. Our own relation names `update` and `delete` say what the link is for (HAL's registered name for "change this" is `edit`).
+- If the client also needs the method and the fields of the body, the next step is **HAL-FORMS**: Spring HATEOAS can add `_templates` with `method: PUT` and the `DeliveryRequest` fields. We chose plain HAL because it is simpler and Postman needs no special `Accept` header.
 
 ### Explain how pagination and filtering has been implemented
 
 - Parameters: `search` (default empty), `page` (default 1, minimum 1), `size` (default 10, 1–100). See the `list` methods.
 - Filtering: `WHERE LOWER(column) LIKE ?` with the value `%search%` in lowercase. Case-insensitive "contains".
 - Pagination: `LIMIT ? OFFSET ?` with `size` and `(page - 1) * size`.
-- A second query (`count`) gives the total. `PagedResponse.of` calculates `totalPages = ceil(totalItems / size)`.
-- The paging links keep the `search` value, so the client stays in the same search (`PagedResponse.pageLink`).
+- A second query (`count`) gives the total. `PageModels.of` calculates `totalPages = ceil(totalItems / size)` and returns it in the `page` object.
+- The paging links keep the `search` value, so the client stays in the same search. Each controller passes `linkTo(methodOn(...).list(search, p, size))` to `PageModels.of`.
 
 ### Explain how versioning is implemented. Why this scheme?
 
@@ -356,8 +389,8 @@ Request:
 
 Response:
 
-- `Content-Type: application/json`, or `application/problem+json` for errors.
-- `Location: /api/v1/deliveries/16` – on `201 Created`, the URL of the new item.
+- `Content-Type: application/hal+json`, or `application/problem+json` for errors.
+- `Location: http://localhost:8081/api/v1/deliveries/16` – on `201 Created`, the URL of the new item (its `self` link).
 - `WWW-Authenticate: Bearer ...` – on `401`, tells the client which kind of login is needed and why it failed.
 - `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` – added by Spring Security.
 

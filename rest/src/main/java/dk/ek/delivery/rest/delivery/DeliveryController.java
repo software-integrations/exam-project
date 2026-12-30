@@ -1,16 +1,15 @@
 package dk.ek.delivery.rest.delivery;
 
-import dk.ek.delivery.rest.common.Link;
-import dk.ek.delivery.rest.common.PagedResponse;
-import dk.ek.delivery.rest.common.Resource;
+import dk.ek.delivery.rest.common.PageModels;
 import dk.ek.delivery.rest.common.Sanitizer;
-import dk.ek.delivery.rest.courier.CourierController;
 import dk.ek.delivery.rest.courier.CourierRepository;
-import dk.ek.delivery.rest.customer.CustomerController;
 import dk.ek.delivery.rest.customer.CustomerRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import org.springframework.hateoas.EntityModel;
+import org.springframework.hateoas.IanaLinkRelations;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,10 +23,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.URI;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
 // Endpoints for the "deliveries" resource: full CRUD.
 @RestController
@@ -39,49 +38,55 @@ public class DeliveryController {
     private final DeliveryRepository deliveries;
     private final CustomerRepository customers;
     private final CourierRepository couriers;
+    private final DeliveryModelAssembler assembler;
 
     public DeliveryController(DeliveryRepository deliveries, CustomerRepository customers,
-                              CourierRepository couriers) {
+                              CourierRepository couriers, DeliveryModelAssembler assembler) {
         this.deliveries = deliveries;
         this.customers = customers;
         this.couriers = couriers;
+        this.assembler = assembler;
     }
 
     // GET /api/v1/deliveries?search=pending&page=1&size=10 -> several deliveries
     @GetMapping
-    public PagedResponse<Resource<Delivery>> list(
+    public PagedModel<EntityModel<Delivery>> list(
             @RequestParam(defaultValue = "") String search,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
-        List<Resource<Delivery>> items = deliveries.search(search, page, size).stream()
-                .map(this::toResource)
+        List<EntityModel<Delivery>> items = deliveries.search(search, page, size).stream()
+                .map(assembler::toModel)
                 .toList();
-        return PagedResponse.of(items, page, size, deliveries.count(search), PATH, search);
+        String searchParam = search.isBlank() ? null : search;
+        return PageModels.of(items, page, size, deliveries.count(search),
+                p -> linkTo(methodOn(DeliveryController.class).list(searchParam, p, size)));
     }
 
     // GET /api/v1/deliveries/1 -> one delivery
     @GetMapping("/{id}")
-    public Resource<Delivery> getById(@PathVariable long id) {
-        return toResource(find(id));
+    public EntityModel<Delivery> getById(@PathVariable long id) {
+        return assembler.toModel(find(id));
     }
 
     // POST /api/v1/deliveries -> creates a delivery. Answers 201 Created + Location header.
     @PostMapping
-    public ResponseEntity<Resource<Delivery>> create(@Valid @RequestBody DeliveryRequest request) {
+    public ResponseEntity<EntityModel<Delivery>> create(@Valid @RequestBody DeliveryRequest request) {
         checkReferences(request);
         long id = deliveries.insert(request.customerId(), request.courierId(),
                 Sanitizer.clean(request.address()), request.status());
-        return ResponseEntity.created(URI.create(PATH + "/" + id)).body(toResource(find(id)));
+        EntityModel<Delivery> model = assembler.toModel(find(id));
+        // The Location header is the new delivery's "self" link.
+        return ResponseEntity.created(model.getRequiredLink(IanaLinkRelations.SELF).toUri()).body(model);
     }
 
     // PUT /api/v1/deliveries/1 -> replaces the delivery with the data in the body
     @PutMapping("/{id}")
-    public Resource<Delivery> update(@PathVariable long id, @Valid @RequestBody DeliveryRequest request) {
+    public EntityModel<Delivery> update(@PathVariable long id, @Valid @RequestBody DeliveryRequest request) {
         checkNotDelivered(find(id));
         checkReferences(request);
         deliveries.update(id, request.customerId(), request.courierId(),
                 Sanitizer.clean(request.address()), request.status());
-        return toResource(find(id));
+        return assembler.toModel(find(id));
     }
 
     // DELETE /api/v1/deliveries/1 -> removes the delivery. Answers 204 No Content.
@@ -113,24 +118,5 @@ public class DeliveryController {
         if (request.courierId() != null && couriers.findById(request.courierId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Courier does not exist");
         }
-    }
-
-    // HATEOAS: the links depend on the state of the delivery (contextual links).
-    private Resource<Delivery> toResource(Delivery delivery) {
-        String self = PATH + "/" + delivery.id();
-        Map<String, Link> links = new LinkedHashMap<>();
-        links.put("self", Link.get(self));
-        links.put("collection", Link.get(PATH));
-        links.put("customer", Link.get(CustomerController.PATH + "/" + delivery.customerId()));
-        // Only link to a courier if one is assigned.
-        if (delivery.courierId() != null) {
-            links.put("courier", Link.get(CourierController.PATH + "/" + delivery.courierId()));
-        }
-        // Only offer update and delete while the delivery can still be changed.
-        if (!delivery.status().equals("DELIVERED")) {
-            links.put("update", new Link(self, "PUT"));
-            links.put("delete", new Link(self, "DELETE"));
-        }
-        return new Resource<>(delivery, links);
     }
 }

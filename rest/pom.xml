@@ -25,6 +25,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
+        <!-- HATEOAS: HAL links built from the controller methods (application/hal+json) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-hateoas</artifactId>
+        </dependency>
         <!-- SQL access with prepared statements (JdbcClient) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
