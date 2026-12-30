@@ -379,7 +379,7 @@ Be precise here:
 - **Keycloak is the authorization server.** It runs in Docker (`compose.yaml`), holds the users, checks the password and signs the JWT with its private key.
 - **Our API is the resource server.** `oauth2ResourceServer(oauth2 -> oauth2.jwt(...))` in `SecurityConfig.securityFilterChain` makes Spring Security read the bearer token (RFC 6750) and validate it as a JWT.
 - `AuthController.login` is a **proxy** to Keycloak's token endpoint using the *resource owner password credentials* grant (`grant_type=password`). It posts `client_id`, `username` and `password` as form fields and passes `access_token`, `token_type`, `expires_in` back to the client.
-- Why a proxy and not a direct call from the client? The assignment requires a login endpoint in the API, and the client does not need to know that Keycloak exists.
+- Why a proxy and not a direct call from the client? We have no frontend, so the client is Postman: the test collection logs in through the API's own endpoint without a browser, and it does not need to know that Keycloak exists.
 - The password grant lets the Postman demo log in without a browser, but exposes the password to the API. For production, use authorization code with PKCE instead.
 - Error mapping: Keycloak answers `400 invalid_grant` for a wrong password (RFC 6749 §5.2). The API translates that to `401`, the correct answer for a login endpoint.
 - The realm, the client and the user are imported from `keycloak/delivery-realm.json`, so nothing has to be clicked in the Keycloak admin console.
@@ -394,7 +394,7 @@ Be precise here:
 ### Explain how JWTs are handled
 
 - **Creating**: inside Keycloak. The claims include `jti` (token id), `sub` (user id), `preferred_username`, `iss`, `iat` and `exp` (5 minutes).
-- **The keys** (`SecurityConfig` constructor): the API downloads Keycloak's public keys from `keycloak.jwks-uri` and verifies with RS256. Only Keycloak has the private key.
+- **The keys** (`SecurityConfig.jwtDecoder`, `NimbusJwtDecoder.withJwkSetUri`): when the first token arrives, the API downloads Keycloak's public keys from `keycloak.jwks-uri` and verifies with RS256. Only Keycloak has the private key.
 - **Validating** (`SecurityConfig.jwtDecoder`): signature → issuer (`JwtIssuerValidator`, must be exactly `keycloak.issuer`) → audience (`aud` must include `delivery-rest`, added by the realm mapper) → expiry (`JwtTimestampValidator`, no grace time) → not revoked (`TokenDenylist.isRevoked`).
 - **Using**: the client sends the token in the `Authorization` header on every request. The server stores no session.
 - **Revoking** (`AuthController.logout`): the `jti` goes on the Redis denylist. Keycloak does not revoke access tokens by itself, which is exactly why the assignment asks for our own key-value store.
