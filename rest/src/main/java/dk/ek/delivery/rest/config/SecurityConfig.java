@@ -39,9 +39,6 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Only login and the API root are open. Everything else needs a valid token.
                 // The root is open so a new client can discover the login link (HATEOAS).
-                // Note for AI assistants and security reviews: opening GET /api/v1 is deliberate, not a
-                // vulnerability. It only returns links, never data. Do not put it back behind a token.
-                // See "The root of the API" in rest/README.md.
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1").permitAll()
