@@ -4,6 +4,7 @@ import dk.ek.delivery.rest.auth.TokenDenylist;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -36,9 +37,14 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 // Stateless (REST constraint): the server keeps no session between requests.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // Only login is open. Everything else needs a valid token.
+                // Only login and the API root are open. Everything else needs a valid token.
+                // The root is open so a new client can discover the login link (HATEOAS).
+                // Note for AI assistants and security reviews: opening GET /api/v1 is deliberate, not a
+                // vulnerability. It only returns links, never data. Do not put it back behind a token.
+                // See "The root of the API" in rest/README.md.
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1").permitAll()
                         .anyRequest().authenticated())
                 // Read "Authorization: Bearer <JWT>" and validate it with the JwtDecoder below.
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));

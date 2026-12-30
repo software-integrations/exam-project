@@ -179,8 +179,9 @@ The links are **contextual**: they depend on the state of the item.
 ```
 
 A client can follow these links instead of hardcoding the URLs. The root is built from the `PATH` constants
-of the other controllers, so a URL is written in exactly one place. Like every endpoint except `login`,
-it needs `Authorization: Bearer <token>`.
+of the other controllers, so a URL is written in exactly one place. Like `login`, the root needs no token:
+a new client must be able to read it to discover where to log in. It only reveals URLs, never data, and
+the collections it links to still need `Authorization: Bearer <token>`.
 
 ### Login, JWT and logout
 
